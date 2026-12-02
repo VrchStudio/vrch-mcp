@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- App authoring now explains K1 playback and the optional hold-to-open Menu shortcut.
+
 - Hosted OAuth recovers automatically when a client metadata provider becomes reachable again.
 
 - Remix official Apps through AI and show progress before browser approval.
