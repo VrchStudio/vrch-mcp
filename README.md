@@ -100,7 +100,7 @@ and normal device approval, instead of installing this local package. See the
 
 - Keep the MCP process running while awaiting approval. After approval read the
   actual capabilities for Apps, shared terminal, files, screenshots, ASCII input,
-  E1-E4/K1-K4 and Launch/Exit. K1 belongs to the host Menu. `guide_start` can press
+  E1-E4/K1-K4 and Launch/Exit. A short K1 press reaches the App on four-key hosts. With the default shortcut enabled, holding K1 for 650 ms opens Menu. S1 and the enabled right-edge swipe also open Menu. `guide_start` can press
   the current App Guide Start; access and real I/O approval remain human actions.
 - AI-side file paths belong to the execution computer, possibly a remote host.
   Upload completion does not publish/save/execute a file; workspace commit,

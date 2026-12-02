@@ -73,9 +73,14 @@ test('explicit remote references isolate identities and clients, keep attempt re
     assert.equal(sdkBody.size,Buffer.byteLength(sdkBody.text));
     assert.equal(sdkBody.sha256,createHash('sha256').update(sdkBody.text).digest('hex'));
     assert.equal(sdkBody.serviceRevision,'f'.repeat(40));
-    assert.equal(sdkBody.reviewedPagesRevision,'7b3f093c');assert(sdkBody.text.includes('reviewed against Pages 7b3f093c'));assert(sdkBody.text.includes('browser-local media'));assert(!sdkBody.text.includes('Preview input is simulated silence'));
+    assert.equal(sdkBody.reviewedPagesRevision,'8998947b');assert(sdkBody.text.includes('reviewed against Pages '+sdkBody.reviewedPagesRevision));assert(sdkBody.text.includes('browser-local media'));assert(!sdkBody.text.includes('Preview input is simulated silence'));
     assert(sdkBody.text.includes("event {type:'click',x,y}"));assert(sdkBody.text.includes('Do not split an ordinary tap into separate apps_preview_input down/up calls'));
     assert(tools.find(tool=>tool.name==='apps_sdk_reference').description.includes('camera'));
+    for (const text of [sdkBody.text, tools.find(tool=>tool.name==='apps_control').description]) {
+      assert.match(text,/short K1 press delivers down and up/);
+      assert.match(text,/650 ms opens Menu/);
+    }
+    assert.match(sdkBody.text,/requires_app_keys:4/);
     const wait=tools.find(tool=>tool.name==='terminal_events').inputSchema.properties.waitSeconds;
     assert.equal(wait.maximum,20);assert(wait.description.includes('0..20'));
     const badConnect = await f.call('terminal_connect');
