@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.10
 
 - App authoring now explains K1 playback and the optional hold-to-open Menu shortcut.
 
