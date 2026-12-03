@@ -1,5 +1,5 @@
 {
-  "version": "0.1.9",
+  "version": "0.1.10",
   "tools": [
     {
       "name": "apps_list",
@@ -432,7 +432,7 @@
     },
     {
       "name": "apps_control",
-      "description": "Simulate known E1-E4 rotation/press and K1-K4 keys on an explicit active preview or device App. down/up/cancel send exact phases; click/long form a paired press using holdMs (default 50/800 ms). K1 always invokes the host Menu. Requires AI control; loss of control cancels only AI-held inputs.",
+      "description": "Simulate known E1-E4 rotation/press and K1-K4 keys on an explicit active preview or device App. down/up/cancel send exact phases; click/long form a paired press using holdMs (default 50/800 ms). On four-key hosts a short K1 press delivers down and up to the App. With Hold K1 to open the menu enabled (default), the pair is delivered on release; holding for 650 ms opens Menu and consumes the press. With it disabled, down and up arrive immediately at their respective edges. Requires AI control; loss of control cancels only AI-held inputs.",
       "inputSchema": {
         "type": "object",
         "properties": {
