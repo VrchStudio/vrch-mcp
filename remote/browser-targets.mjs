@@ -119,6 +119,7 @@ export function createBrowserTargets({filename, issuer, allowedOrigins, clock = 
   }
   const sweeper = setInterval(() => {try {sweep(true);} catch {}}, sweepMs);
   sweeper.unref();
+  try {sweep(true);} catch {}
   const targetCount = () => db.prepare('SELECT COUNT(*) AS count FROM browser_targets').get().count;
 
   function emit(binding, event) {

@@ -405,3 +405,18 @@ hostedTest('an approved browser target unseen for 90 days leaves with its approv
   } finally {h.stop();}
 });
 
+
+hostedTest('startup applies the retention period to approved targets', async () => {
+  let now=Date.now();const day=86400000;const h=await harness({clock:()=>now,registrationLimit:20});
+  try {
+    const a=await browser(h.port);const credentials={targetId:a.welcome.targetId,secret:a.welcome.secret};
+    const invitation=(await a.call('invite')).result;
+    const ai=agent(h.targets,await h.targets.resolve(invitation.url),{connectionRef:REF1});ai.start();
+    const join=await a.next(m=>m.type==='ai_join');await a.call('decision',{requestId:join.requestId,connectionRef:REF1,allow:true});
+    await ai.until(e=>e.type==='collaboration');
+    a.ws.close();await a.closed;await ai.ended();
+    now+=91*day;h.restart();
+    const gone=await browser(h.port,{hello:credentials});
+    assert.equal(gone.welcome.code,'target_unauthorized');
+  } finally {h.stop();}
+});
