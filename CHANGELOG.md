@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Join a device My Visuals invitation to edit, preview and save the selected visual alongside a separate My Apps session.
+
 - App authoring now explains K1 playback and the optional hold-to-open Menu shortcut.
 
 - Hosted OAuth recovers automatically when a client metadata provider becomes reachable again.

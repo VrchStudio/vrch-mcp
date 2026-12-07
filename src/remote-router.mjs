@@ -1,3 +1,4 @@
+import {deviceChannel, visualToolNames} from './device-visuals.mjs';
 // One hosted process owns explicit connections. HTTP sessions never select a
 // device. Device protocol/schema execution comes from the existing MCP core.
 import {DatabaseSync} from 'node:sqlite';
@@ -33,12 +34,15 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
   const db = new DatabaseSync(filename); chmodSync(filename, 0o600);
   db.exec(`PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;
     CREATE TABLE IF NOT EXISTS connections(id TEXT PRIMARY KEY, owner TEXT NOT NULL, attempt TEXT NOT NULL, invitation_hash TEXT NOT NULL,
-      device TEXT NOT NULL, origin TEXT NOT NULL, phase TEXT NOT NULL, code TEXT, capabilities TEXT, UNIQUE(owner,attempt));
+      device TEXT NOT NULL, origin TEXT NOT NULL, channel TEXT NOT NULL DEFAULT 'apps', phase TEXT NOT NULL, code TEXT, capabilities TEXT, UNIQUE(owner,attempt));
     CREATE TABLE IF NOT EXISTS operations(connection TEXT NOT NULL, id TEXT NOT NULL, action TEXT NOT NULL, digest TEXT NOT NULL,
       phase TEXT NOT NULL, result TEXT, PRIMARY KEY(connection,id));
     UPDATE connections SET phase='request_disconnected',code='service_restarted',capabilities=NULL WHERE phase IN ('connecting','pending');
     UPDATE connections SET phase='disconnected',code='service_restarted',capabilities=NULL WHERE phase IN ('ready','approved','resuming');
     UPDATE operations SET phase='outcome_unknown' WHERE phase='pending';`);
+  // All device connections before My Visuals were Apps; browser targets keep their web_ identity.
+  if (!db.prepare('PRAGMA table_info(connections)').all().some(field => field.name === 'channel'))
+    db.exec("ALTER TABLE connections ADD COLUMN channel TEXT NOT NULL DEFAULT 'apps'");
   if ([pendingWaitMs, resultDrainMs, idleMs].some(value => !Number.isSafeInteger(value) || value < 1)) throw fail('invalid_configuration');
   const active = new Map(), attaching = new Map();
   const workspaceText = createWorkspaceText(join(dirname(filename), 'workspace-transfers'));
@@ -59,6 +63,7 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
   const snapshot = record => ({connectionRef: record.id, phase: record.phase, retryable: false, ...recovery(record),
     ...(record.code ? {code: record.code} : {}), ...(record.phase === 'request_disconnected' ? {authorizationOutcome: 'unknown'} : {}),
     ...(record.phase === 'pending' ? {deadlineKnown: !!active.get(record.id)?.inviteDeadline, ...(active.get(record.id)?.inviteDeadline ? {inviteExpiresAt: active.get(record.id).inviteDeadline} : {})} : {}),
+    ...(record.channel === 'visuals' ? {resourceKind:'visual'} : {}),
     targetKind: record.device.startsWith('web_') ? 'browser' : 'device', ...(record.phase === 'ready' && record.capabilities ? {capabilities: (record.device.startsWith('web_')?browserCapabilities:hostedCapabilities)(JSON.parse(record.capabilities))} : {})});
   const setState = (id, phase, code = null, capabilities = null) => db.prepare('UPDATE connections SET phase=?,code=?,capabilities=? WHERE id=?').run(phase, code, capabilities && JSON.stringify(capabilities), id);
   const envelopes = (value, result = {}) => ({...result, content: result.content?.length ? result.content : content(value), structuredContent: value});
@@ -114,12 +119,12 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
     if (browser && !browserTargets) throw fail('target_unavailable');
     const target = resolved || await (browser ? browserTargets.resolve(url, {deviceId:record.device,resume}) : resolveRegisteredTarget(url, {deviceId:record.device,resume}));
     if (closed) throw fail('service_unavailable');
-    if (target.deviceId !== record.device || target.origin !== record.origin || (browser ? target.kind !== 'browser' : typeof target.WebSocketImpl !== 'function')) throw fail('target_unavailable');
+    if (target.channel && target.channel !== record.channel || target.deviceId !== record.device || target.origin !== record.origin || (browser ? target.kind !== 'browser' : typeof target.WebSocketImpl !== 'function')) throw fail('target_unavailable');
     if (browser) return attachBrowser(identity, record, target, resume);
     active.get(record.id)?.shutdown(); active.delete(record.id);
     const pending = new Map(), entry = {requests: 0, lastCall: Date.now()};
     const credentialStore = createRemoteCredentialStore({directory: credentialDirectory, key: encryptionKey,
-      binding: {...identity, deviceId: record.device, channel: 'apps', connectionRef: record.id}});
+      binding: {...identity, deviceId: record.device, channel: record.channel, connectionRef: record.id}});
     entry.bridge = createTerminalMCP({toolCatalog: 'stable', imageDelivery: 'events', eventDelivery: 'terminal', connections: 'single', send: message => {
       if (pending.has(message.id)) {pending.get(message.id)(message.result); pending.delete(message.id);}
     }, createClient: (address, options) => {
@@ -132,6 +137,7 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
             .replace('Human screenshots arrive automatically as native image content in terminal tool results.', 'Human-shared screenshots are queued for terminal_events.')};
           if (event.type !== 'data' || entry.terminalReadable) options.emit(event);
         } catch {queueMicrotask(() => entry.shutdown());}}});
+      if (record.channel === 'visuals') entry.visualRequest = (name,args) => client.visualRequest(name,args);
       entry.appRequest = (...args) => client.appsRequest(...args);
       entry.downloadPreview = (path,ticket) => client.downloadFile(path,{purpose:'app-preview',resource:{ticket},maxBytes:1024*1024});
       entry.downloadObservation = (path,ticket) => client.downloadFile(path,{purpose:'app-observation',resource:{ticket},maxBytes:6*1024*1024});
@@ -219,22 +225,24 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
       const record = load(identity, args.connectionRef);
       if (['connecting', 'pending', 'approved', 'resuming', 'ready'].includes(record.phase) && active.has(record.id)) return envelopes(snapshot(record));
       if (['removed', 'denied', 'expired', 'cancelled', 'failed'].includes(record.phase) || record.phase === 'request_disconnected' && !record.device.startsWith('web_')) throw fail('approval_required');
-      await attach(identity, record, record.origin + (record.device.startsWith('web_') ? '/synth/target' : '/apps/ai'), true);
+      await attach(identity, record, record.origin + (record.device.startsWith('web_') ? '/synth/target' : '/' + record.channel + '/ai'), true);
       return envelopes(snapshot(load(identity, record.id)));
     }
     if (args.connectionRef !== undefined || !uuid(args.attemptId) || typeof args.url !== 'string') throw fail('invalid_connection_arguments');
     const url = new URL(args.url);
-    if (url.protocol !== 'https:' || url.username || url.password || url.hash || (url.pathname !== '/apps/ai' && !(browserTargets && url.pathname === '/synth/target')) || !url.searchParams.get('invite')) throw fail('invalid_invitation');
+    if (url.protocol !== 'https:' || url.username || url.password || url.hash || (!['/apps/ai','/visuals/ai'].includes(url.pathname) && !(browserTargets && url.pathname === '/synth/target')) || !url.searchParams.get('invite')) throw fail('invalid_invitation');
+    const browser = url.pathname === '/synth/target';
+    if (browser && url.searchParams.has('channel')) throw fail('invalid_invitation');
+    const channel = browser ? 'apps' : deviceChannel(url);
     const key = owner(identity), hash = digest(url.href);
     let record = db.prepare('SELECT * FROM connections WHERE owner=? AND attempt=?').get(key, args.attemptId);
     if (record) {if (record.invitation_hash !== hash) throw fail('attempt_conflict'); return envelopes(snapshot(record));}
-    const browser=url.pathname==='/synth/target';
     const target = await (browser ? browserTargets.resolve(url.href,{resume:false}) : resolveRegisteredTarget(url.href,{resume:false}));
-    if (target.origin !== url.origin || !target.deviceId || (browser ? target.kind!=='browser' || !target.deviceId.startsWith('web_') : typeof target.WebSocketImpl !== 'function' || target.deviceId.startsWith('web_'))) throw fail('target_unavailable');
+    if (target.channel && target.channel !== channel || target.origin !== url.origin || !target.deviceId || (browser ? target.kind!=='browser' || !target.deviceId.startsWith('web_') : typeof target.WebSocketImpl !== 'function' || target.deviceId.startsWith('web_'))) throw fail('target_unavailable');
     record = db.prepare('SELECT * FROM connections WHERE owner=? AND attempt=?').get(key, args.attemptId);
     if (record) {if (record.invitation_hash !== hash) throw fail('attempt_conflict'); return envelopes(snapshot(record));}
     const id = randomBytes(24).toString('base64url');
-    db.prepare('INSERT INTO connections(id,owner,attempt,invitation_hash,device,origin,phase) VALUES(?,?,?,?,?,?,?)').run(id, key, args.attemptId, hash, target.deviceId, url.origin, 'connecting');
+    db.prepare('INSERT INTO connections(id,owner,attempt,invitation_hash,device,origin,channel,phase) VALUES(?,?,?,?,?,?,?,?)').run(id, key, args.attemptId, hash, target.deviceId, url.origin, channel, 'connecting');
     record = load(identity, id);
     await attach(identity, record, url.href, false, target);
     return envelopes(snapshot(load(identity, id)));
@@ -253,6 +261,8 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
     if (!catalog.some(tool => tool.name === name)) throw fail('unsupported_tool');
     if (name === 'terminal_connect') return connect(identity, args);
     const record = load(identity, args.connectionRef), entry = active.get(record.id);
+    if (record.channel === 'visuals' && !visualToolNames.has(name) && !['terminal_events','terminal_disconnect','ai_capabilities','ai_report'].includes(name))
+      throw fail('unsupported_capability');
     if (name === 'terminal_events' && (!entry || record.phase !== 'ready' && record.phase !== 'pending')) return envelopes(snapshot(record));
     // Local receipts remain readable on their original reference while offline.
     // Never infer an outcome from another connection, even on the same device.
@@ -291,6 +301,13 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
     const isText = name === 'apps_read_text' || name === 'apps_write_text';
     if (isText) validateWorkspaceText(name, values);
     const invoke = async () => {
+      if (record.channel === 'visuals' && visualToolNames.has(name)) {
+        if (name === 'apps_observe' && (values.target === 'device' || values.role === 'output')) throw fail('unsupported_capability');
+        entry.requests++;
+        try {return await entry.visualRequest(name,values);}
+        catch (error) {return {isError:true,content:content({code:error.code || 'connection_interrupted',message:error.message})};}
+        finally {entry.requests--;}
+      }
       if(entry.kind==='browser'){
         const call=()=>entry.call('tools/call',{name,arguments:values});
         if(!['apps_control','apps_interface_input','apps_preview_input'].includes(name))return call();

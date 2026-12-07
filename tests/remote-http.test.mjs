@@ -79,7 +79,7 @@ test('real HTTP OAuth pairing and official SDK Streamable HTTP use the shared MC
     assert.equal(codePage.status,200);
     assert(codePage.text.includes('id="pairingCode"'));
     assert(codePage.text.includes('value="'+sdkPair.split('/').at(-1)+'"'));
-    assert(codePage.text.includes('Paste this code in My Apps to authorize the connection.'));
+    assert(codePage.text.includes('Paste this code in My Apps or My Visuals to authorize the connection.'));
     assert(!codePage.text.includes('vrch-110')&&!codePage.text.includes('vrch-130')&&!codePage.text.includes('<a '));
     const sdkChallenge = (await call(sdkPair + '/challenge')).json();
     assert.equal(sdkChallenge.clientId, issuer + '/sdk-client.json');

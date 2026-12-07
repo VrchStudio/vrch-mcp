@@ -868,6 +868,115 @@
       }
     },
     {
+      "name": "apps_read_text",
+      "description": "Read a UTF-8 file from the approved My Visuals workspace, including its text and SHA-256.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+          }
+        },
+        "required": [
+          "workspaceId",
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "apps_write_text",
+      "description": "Edit a UTF-8 file in the approved My Visuals workspace using its current SHA-256. Read apps_state for the updated draft revision.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "content": {
+            "type": "string"
+          },
+          "expectedSha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+          }
+        },
+        "required": [
+          "workspaceId",
+          "path",
+          "content",
+          "expectedSha256"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "apps_publish_preview",
+      "description": "Apply the exact draft revision to the approved visual preview. Use apps_save to save it to My Visuals.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "string"
+          },
+          "operationId": {
+            "type": "string"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+          }
+        },
+        "required": [
+          "workspaceId",
+          "expectedRevision",
+          "operationId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "ai_report",
       "description": "Report the current action, result or next step to the person in one or two brief sentences in their language. Works while waiting for Allow AI and after approval; never include raw commands, secrets or internal reasoning.",
       "inputSchema": {
@@ -978,7 +1087,7 @@
     },
     {
       "name": "terminal_connect",
-      "description": "Join an invited device Terminal. Each invited host is a separate connection named by its connectionRef (the invitation host); connecting another host never replaces or disconnects one already connected. To resume a retained approval, pass that host URL with resume:true; no new invitation is needed. Wait for the human to approve once. Approval grants terminal observation and on-demand screenshots; Apps invitations grant AI editing on approval; ordinary Terminal invitations require the human to grant input control.",
+      "description": "Join an invited device Terminal. Each invited host is a separate connection named by its connectionRef (the invitation host); connecting another host never replaces or disconnects one already connected. To resume a retained approval, pass that host URL with resume:true; no new invitation is needed. Wait for the human to approve once. Approval grants terminal observation and on-demand screenshots; Apps invitations grant AI editing on approval; ordinary Terminal invitations require the human to grant input control. My Visuals uses its own host/visuals connectionRef and selected visual workspace.",
       "inputSchema": {
         "type": "object",
         "properties": {

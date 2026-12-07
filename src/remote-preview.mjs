@@ -1,3 +1,4 @@
+import { publishPreviewTool } from './workspace-tools.mjs';
 // Isolated one-frame readback. The approved device owns the binding and authorization.
 import {createHash} from 'node:crypto';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
@@ -7,9 +8,7 @@ const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}
 const content=value=>[{type:'text',text:JSON.stringify(value)}];
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 export const previewTools=[
-  {name:'apps_publish_preview',description:'Publish the exact draft revision to the current web Preview only. Never saves or updates the device. Read apps_state for its actual appliedRevision or failure; do not fall back to apps_publish.',
-    annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true},
-    inputSchema:{type:'object',properties:{workspaceId:{type:'string'},expectedRevision:{type:'string'},operationId:{type:'string'}},required:['workspaceId','expectedRevision','operationId'],additionalProperties:false}},
+  publishPreviewTool,
   {name:'apps_preview_snapshot',description:'Read one native PNG from the shared 2D web Preview. The person must choose 2D and Share Preview in the maker. Requires the current active instance and AI control. Does not capture a device desktop.',
     annotations:{readOnlyHint:true},
     inputSchema:{type:'object',properties:{workspaceId:{type:'string'},instanceId:{type:'string'},generation:{type:'integer'},expectedRevision:{type:'string'}},required:['workspaceId','instanceId','generation','expectedRevision'],additionalProperties:false}}

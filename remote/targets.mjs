@@ -1,3 +1,4 @@
+import {deviceChannel, deviceRelayPath} from '../src/device-visuals.mjs';
 import {readJSON} from './read-json.mjs';
 import {resolve4} from 'node:dns/promises';
 import {isIP} from 'node:net';
@@ -19,6 +20,8 @@ export function createRegisteredTargetResolver({directoryURL, fetchImpl = fetch,
     try {
       const target = new URL(invitation);
       if (target.protocol !== 'https:' || target.port || target.username || target.password || isIP(target.hostname)) throw fail();
+      if (!['/apps/ai','/visuals/ai'].includes(target.pathname)) throw fail();
+      const channel = deviceChannel(target);
       const lookup = new URL(directory); lookup.searchParams.set('self_host', target.hostname);
       const response = await fetchImpl(lookup, {redirect: 'error', signal: AbortSignal.timeout(5000)});
       if (!response.ok) throw fail();
@@ -30,7 +33,7 @@ export function createRegisteredTargetResolver({directoryURL, fetchImpl = fetch,
       // IPv6-only targets remain unsupported until that transport is tested.
       const addresses = await resolve(target.hostname);
       if (!addresses.length || addresses.some(address => !publicIPv4(address))) throw fail();
-      const address = addresses[0], socketURL = 'wss://' + target.host + '/vrch-ws/apps-terminal-assist';
+      const address = addresses[0], socketURL = 'wss://' + target.host + deviceRelayPath(channel);
       class RegisteredSocket extends WebSocketImpl {
         constructor(url) {
           if (url !== socketURL) throw fail();
@@ -39,7 +42,7 @@ export function createRegisteredTargetResolver({directoryURL, fetchImpl = fetch,
             lookup: (_host, options, callback) => options?.all ? callback(null, [{address, family: 4}]) : callback(null, address, 4)});
         }
       }
-      return {deviceId: entry.device_uid, origin: target.origin, WebSocketImpl: RegisteredSocket};
+      return {deviceId: entry.device_uid, origin: target.origin, channel, WebSocketImpl: RegisteredSocket};
     } catch {throw fail();}
   };
 }
