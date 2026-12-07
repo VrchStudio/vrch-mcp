@@ -174,6 +174,14 @@ existing operation journal retains bounded durable outcomes, never project files
 or observation images. Preserve that database together with the existing OAuth
 and connection databases during service updates. Do not rotate the recovery key.
 
+Stored records are deleted 90 days after their last use, at startup and hourly:
+an OAuth grant with its tokens (last use is the last token issue), a connection
+with its operation receipts and encrypted device credential (last use is the last
+tool call), and a browser target with its approvals (last use is the last time the
+tab connected). Expired tokens and pairings older than a day go at the same sweep;
+a spent refresh token stays until it expires so replay still revokes its grant.
+Records that predate this rule start their 90 days at the upgrade.
+
 Existing OAuth identities may join a browser invitation, but must receive a new
 human Invite/Allow decision for that target. A user without hardware may approve
 first-time OAuth from the Simulator using the normal pairing-code dialog. This
@@ -189,7 +197,7 @@ stable mutation operation IDs. A disconnected browser does not queue/replay writ
 A live browser owner is not displaced by another socket, except by a tab of the same browser
 (it holds the target secret) whose hello carries takeOver after the person asked for AI there: the old
 socket receives target_moved, closes with 4410, and its bound AI ends as when a tab closes. Idle unapproved targets
-expire after a day; active approvals remain until revoked, within the configured
+expire after a day; active approvals remain until revoked or 90 days unseen, within the configured
 capacity bound. New source and this configuration require SG validation before EA.
 
 

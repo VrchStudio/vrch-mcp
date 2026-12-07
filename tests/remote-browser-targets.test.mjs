@@ -383,3 +383,25 @@ hostedTest('pending reports are acknowledged without granting tools; heartbeat l
     assert.equal(code(await ai.request('ai_report',{message:'Late'})),'disconnected');
   }finally{h.stop();}
 });
+
+hostedTest('an approved browser target unseen for 90 days leaves with its approval', async () => {
+  let now=Date.now();const day=86400000;const h=await harness({clock:()=>now,registrationLimit:20});
+  try {
+    const a=await browser(h.port);const credentials={targetId:a.welcome.targetId,secret:a.welcome.secret};
+    const invitation=(await a.call('invite')).result;
+    const ai=agent(h.targets,await h.targets.resolve(invitation.url),{connectionRef:REF1});ai.start();
+    const join=await a.next(m=>m.type==='ai_join');await a.call('decision',{requestId:join.requestId,connectionRef:REF1,allow:true});
+    await ai.until(e=>e.type==='collaboration');
+    a.ws.close();await a.closed;await ai.ended();
+    now+=89*day;
+    const probe=await browser(h.port);assert.equal(probe.welcome.type,'hello');probe.ws.close();await probe.closed;
+    const back=await browser(h.port,{hello:credentials});
+    assert.equal(back.welcome.grant.connectionRef,REF1,'an approval used within the period stays');
+    back.ws.close();await back.closed;
+    now+=91*day;
+    const probe2=await browser(h.port);assert.equal(probe2.welcome.type,'hello');probe2.ws.close();await probe2.closed;
+    const gone=await browser(h.port,{hello:credentials});
+    assert.equal(gone.welcome.code,'target_unauthorized');
+  } finally {h.stop();}
+});
+

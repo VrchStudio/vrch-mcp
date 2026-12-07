@@ -52,7 +52,7 @@ function openDatabase(filename) {
 export function createBrowserTargets({filename, issuer, allowedOrigins, clock = () => Date.now(), onDiagnostic = () => {},
   helloTimeoutMs = 10000, callTimeoutMs = 45000, pingMs = 20000, inviteTtlMs = 600000,
   registrationLimit = 20, registrationWindowMs = 60000, maxSockets = 512,
-  maxTargets = 4096, idleTargetMs = 24 * 3600000, sweepMs = 3600000,
+  maxTargets = 4096, idleTargetMs = 24 * 3600000, sweepMs = 3600000, retentionMs = 90 * 24 * 3600000,
   maxPayload = 7 * 1024 * 1024, maxControlBytes = 65536, maxCallBytes = 2 * 1024 * 1024, maxPending = 8,
   maxImages = 4, maxImageBase64 = 1398104, maxTotalImageBase64 = 6 * 1024 * 1024} = {}) {
   const issuerURL = new URL(issuer);
@@ -62,9 +62,11 @@ export function createBrowserTargets({filename, issuer, allowedOrigins, clock = 
     if (url.protocol !== 'https:' || url.origin !== value) throw fail('invalid_configuration');
     return value;
   }));
-  for (const value of [helloTimeoutMs, callTimeoutMs, pingMs, inviteTtlMs, registrationLimit, registrationWindowMs, maxSockets, maxTargets, idleTargetMs, sweepMs, maxPayload, maxControlBytes, maxCallBytes, maxPending, maxImages, maxImageBase64, maxTotalImageBase64])
+  for (const value of [helloTimeoutMs, callTimeoutMs, pingMs, inviteTtlMs, registrationLimit, registrationWindowMs, maxSockets, maxTargets, idleTargetMs, sweepMs, retentionMs, maxPayload, maxControlBytes, maxCallBytes, maxPending, maxImages, maxImageBase64, maxTotalImageBase64])
     if (!Number.isSafeInteger(value) || value < 1) throw fail('invalid_configuration');
   const db = openDatabase(filename);
+  // Targets created before last_seen existed start their period at this upgrade.
+  db.prepare('UPDATE browser_targets SET last_seen=? WHERE last_seen=0').run(clock());
   const transaction = fn => {
     db.exec('BEGIN IMMEDIATE');
     try {const result = fn(); db.exec('COMMIT'); return result;} catch (error) {db.exec('ROLLBACK'); throw error;}
@@ -104,6 +106,15 @@ export function createBrowserTargets({filename, issuer, allowedOrigins, clock = 
         db.prepare('DELETE FROM browser_approvals WHERE target=?').run(id);
         db.prepare('DELETE FROM browser_targets WHERE id=?').run(id);
       }
+      // Approved targets unseen for the retention period leave with their approvals.
+      const expired = now - retentionMs;
+      for (const {id} of db.prepare('SELECT id FROM browser_targets WHERE last_seen<=?').all(expired)) {
+        if (sessions.has(id)) continue;
+        db.prepare('DELETE FROM browser_invites WHERE target=?').run(id);
+        db.prepare('DELETE FROM browser_approvals WHERE target=?').run(id);
+        db.prepare('DELETE FROM browser_targets WHERE id=?').run(id);
+      }
+      db.prepare("DELETE FROM browser_approvals WHERE state!='active' AND updated<=?").run(expired);
     });
   }
   const sweeper = setInterval(() => {try {sweep(true);} catch {}}, sweepMs);
