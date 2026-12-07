@@ -19,6 +19,8 @@ export function createTerminalMCP({ send, createClient = createAIClient, allowHT
   const multiple = connectionMode === 'multiple';
   const permittedHTTPOrigin = validateHTTPOrigin(allowHTTPOrigin);
   const connections = new Map(), waiters = new Set();
+  // Keep the first non-Visuals channel's legacy host ref stable, including after disconnect.
+  const bareHostChannels = new Map();
   let initialized = false;
   const text = value => ({ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) });
   function wake() { for (const resolve of waiters) resolve(); waiters.clear(); }
@@ -121,11 +123,11 @@ export function createTerminalMCP({ send, createClient = createAIClient, allowHT
   ].map(tool => ({...tool, annotations: {...toolAnnotations(tool.name), ...tool.annotations}}));
 
   if (multiple) for (const tool of tools) if (tool.name !== 'terminal_connect')
-    tool.inputSchema.properties.connectionRef = {type: 'string', description: 'The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected.'};
+    tool.inputSchema.properties.connectionRef = {type: 'string', description: 'The connectionRef returned by terminal_connect. Required when several device channels are connected.'};
   const toolOf = name => tools.find(tool => tool.name === name);
   if (multiple) {
-    toolOf('terminal_connect').description = 'Join a device Terminal, My Apps or My Visuals invitation. Each invited host is a separate connection named by its connectionRef (the invitation host); connecting another host never replaces or disconnects one already connected. To resume a retained approval, pass that host URL with resume:true; no new invitation is needed. Wait for the human to approve once. Approval grants terminal observation and on-demand screenshots; Apps invitations grant AI editing on approval; ordinary Terminal invitations require the human to grant input control.';
-    toolOf('terminal_connect').description += ' My Visuals uses its own host/visuals connectionRef and selected visual workspace.';
+    toolOf('terminal_connect').description = 'Join a device Terminal, My Apps or My Visuals invitation. Use the returned connectionRef for each device channel. Connecting another device or channel keeps existing connections active. To resume a retained approval, pass that host URL with resume:true; no new invitation is needed. Wait for the human to approve once. Approval grants terminal observation and on-demand screenshots; Apps invitations grant AI editing on approval; ordinary Terminal invitations require the human to grant input control.';
+    toolOf('terminal_connect').description += ' My Visuals uses host/visuals. My Apps and Recovery can connect to the same host concurrently.';
     toolOf('terminal_events').description += ' Without connectionRef it reads every connected host; each event carries its connectionRef.';
     toolOf('terminal_disconnect').description = 'Disconnect one host connection (connectionRef; required when several are connected). Other hosts stay connected. Retains its admitted session credential for resuming within its authorization.';
   }
@@ -165,8 +167,15 @@ export function createTerminalMCP({ send, createClient = createAIClient, allowHT
         if (!tools.some(tool => tool.name === name)) throw new Error('Unknown terminal tool.');
         if (name === 'terminal_connect') {
           if (!multiple && connections.size) throw new Error('Disconnect the current client before joining another session.');
-          const address = new URL(args.url), visual = deviceChannel(address) === 'visuals';
-          const key = multiple ? address.host.toLowerCase() + (visual ? '/visuals' : '') : 'default';
+          const address = new URL(args.url), channel = deviceChannel(address);
+          const host = address.host.toLowerCase(), visual = channel === 'visuals';
+          let key = 'default';
+          if (multiple) {
+            key = host;
+            if (visual) key = host + '/visuals';
+            else if (bareHostChannels.has(host) && bareHostChannels.get(host) !== channel)
+              key = host + (channel === 'apps' ? '/apps' : '/recovery');
+          }
           // An ended connection keeps its name and unread events until the same host is joined again.
           const previous = connections.get(key);
           if (previous && !previous.ended) throw fileError('already_connected', key + ' is already connected; use connectionRef ' + JSON.stringify(key) + ', or terminal_disconnect it first to join a different invitation for the same host.');
@@ -180,9 +189,10 @@ export function createTerminalMCP({ send, createClient = createAIClient, allowHT
             },
             imagesChanged(ids) { const kept = new Set(ids); for (const id of c.unread.keys()) if (!kept.has(id)) c.unread.delete(id); }
           });
+          if (multiple && key === host) bareHostChannels.set(host, channel);
           connections.set(key, c);
           if (visual) listChanged();
-          reply({ content: [text((multiple ? 'connectionRef ' + key + ': ' : '') + 'Connection started; approval is not confirmed. Next call terminal_events({}) (default wait 20 seconds, returns early on events). Only after ai_pending ask the person to Allow AI in ' + (visual ? 'My Visuals' : 'My Apps') + '. Continue terminal_events({}) until actual approval or a device error.')] }); return;
+          reply({ content: [text((multiple ? 'connectionRef ' + key + ': ' : '') + 'Connection started; approval is not confirmed. Next call terminal_events({}) (default wait 20 seconds, returns early on events). Only after ai_pending ask the person to Allow AI in ' + (visual ? 'My Visuals' : channel === 'apps' ? 'My Apps' : 'Recovery') + '. Continue terminal_events({}) until actual approval or a device error.')] }); return;
         }
         if (name === 'terminal_events') {
           const scope = scopeOf(ref);

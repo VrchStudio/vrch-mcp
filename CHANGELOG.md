@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Connect to Recovery, My Apps and My Visuals on the same device at once with the local MCP client.
+
 - Use dedicated Visuals tools to create, import, edit, preview and save .visual works within the approved device scope.
 
 - Join a device My Visuals invitation to edit, preview and save the selected visual alongside a separate My Apps session.

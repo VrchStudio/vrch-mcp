@@ -12,7 +12,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -36,7 +36,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -60,7 +60,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -92,7 +92,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -124,7 +124,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -157,7 +157,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -187,7 +187,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -217,7 +217,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -247,7 +247,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -277,7 +277,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -315,7 +315,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -364,7 +364,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -394,7 +394,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -417,7 +417,7 @@
         "properties": {
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -485,7 +485,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -529,7 +529,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -573,7 +573,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -604,7 +604,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -643,7 +643,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -685,7 +685,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -730,7 +730,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -754,7 +754,7 @@
         "properties": {
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -775,7 +775,7 @@
         "properties": {
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -796,7 +796,7 @@
         "properties": {
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -850,7 +850,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -882,7 +882,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -907,7 +907,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -942,7 +942,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -975,7 +975,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -1005,7 +1005,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -1046,7 +1046,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -1083,7 +1083,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -1126,7 +1126,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -1162,7 +1162,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -1187,7 +1187,7 @@
         "properties": {
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -1234,7 +1234,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -1263,7 +1263,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -1300,7 +1300,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -1326,7 +1326,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -1347,7 +1347,7 @@
         "properties": {
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -1362,7 +1362,7 @@
     },
     {
       "name": "terminal_connect",
-      "description": "Join a device Terminal, My Apps or My Visuals invitation. Each invited host is a separate connection named by its connectionRef (the invitation host); connecting another host never replaces or disconnects one already connected. To resume a retained approval, pass that host URL with resume:true; no new invitation is needed. Wait for the human to approve once. Approval grants terminal observation and on-demand screenshots; Apps invitations grant AI editing on approval; ordinary Terminal invitations require the human to grant input control. My Visuals uses its own host/visuals connectionRef and selected visual workspace.",
+      "description": "Join a device Terminal, My Apps or My Visuals invitation. Use the returned connectionRef for each device channel. Connecting another device or channel keeps existing connections active. To resume a retained approval, pass that host URL with resume:true; no new invitation is needed. Wait for the human to approve once. Approval grants terminal observation and on-demand screenshots; Apps invitations grant AI editing on approval; ordinary Terminal invitations require the human to grant input control. My Visuals uses host/visuals. My Apps and Recovery can connect to the same host concurrently.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1400,7 +1400,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -1424,7 +1424,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -1451,7 +1451,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -1472,7 +1472,7 @@
         "properties": {
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],

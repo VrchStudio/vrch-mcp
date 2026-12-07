@@ -23,17 +23,19 @@ const good = value => ({content:[{type:'text',text:JSON.stringify(value)}],struc
 async function device() {
   const server = new WebSocketServer({host:'127.0.0.1',port:0});
   await new Promise(resolve => server.once('listening',resolve));
-  const peers = {}, frames = {apps:[],visuals:[]}, grants = new Set();
+  const peers = {}, frames = {apps:[],visuals:[],recovery:[]}, grants = new Set();
   const send = (channel, data) => peers[channel].send(JSON.stringify(data));
   function admit(channel,resume=false) {
     grants.add(channel);
-    send(channel,resume ? {type:'ai_resumed',leaseExpiresAt:0} : {type:'ai_approved',credential:channel+'-key',requestId:channel+'-id',leaseExpiresAt:0});
+    const leaseExpiresAt=channel==='recovery'?Date.now()+3600000:0;
+    send(channel,resume ? {type:'ai_resumed',leaseExpiresAt} : {type:'ai_approved',credential:channel+'-key',requestId:channel+'-id',leaseExpiresAt});
     send(channel,{type:'collaboration',owner:'ai',epoch:7,assistantProtocol:'vrch-ai-assist-v1',
-      ...(channel==='visuals'?{assistantCapabilities:{visuals:true,scope:'library',visualAuthoring:true}}:{apps:'vrch-apps-v1',assistantCapabilities:{apps:true}})});
+      ...(channel==='visuals'?{assistantCapabilities:{visuals:true,scope:'library',visualAuthoring:true}}:channel==='apps'?{apps:'vrch-apps-v1',assistantCapabilities:{apps:true}}:{assistantCapabilities:{terminal:true}})});
   }
   server.on('connection',(ws,req)=>{
-    const channel = req.url === '/vrch-ws/visuals-terminal-assist' ? 'visuals' : 'apps';
-    assert.equal(req.url,'/vrch-ws/'+channel+'-terminal-assist'); peers[channel]=ws;
+    const channel = {'/vrch-ws/visuals-terminal-assist':'visuals','/vrch-ws/apps-terminal-assist':'apps',
+      '/vrch-ws/terminal-assist':'recovery'}[req.url];
+    assert(channel); peers[channel]=ws;
     ws.on('message',raw=>{
       const frame=JSON.parse(raw); frames[channel].push(frame);
       if(frame.type==='ai_join') send(channel,{type:'ai_pending',assistantProtocol:'vrch-ai-assist-v1'});
@@ -66,7 +68,7 @@ test('device invitation paths identify their own channel before consuming the in
     assert.throws(()=>deviceChannel(new URL('https://device.example'+path)),{code:'invalid_invitation'});
 });
 
-test('bundled STDIO retains independent Apps and Visuals credentials and operations on the same host', async()=>{
+test('bundled STDIO keeps Apps, Visuals and Recovery independent on the same host', async()=>{
   const d=await device(), directory=await mkdtemp(join(tmpdir(),'visual-stdio-')),host=new URL(d.origin).host;
   let client;
   async function start(){
@@ -113,6 +115,15 @@ test('bundled STDIO retains independent Apps and Visuals credentials and operati
     d.visualAvailability(true);
     await untilReady(call,ref);
     assert.equal((await call('visuals_state',{connectionRef:ref})).structuredContent.resourceKind,'visual');
+    const recoveryRef=host+'/recovery';
+    const recoveryJoin=await call('terminal_connect',{url:d.origin+'/recovery/ai?invite=fixture'});
+    assert(recoveryJoin.content[0].text.includes('connectionRef '+recoveryRef+':'));
+    await until(()=>d.frames.recovery.some(f=>f.type==='ai_join'));
+    d.admit('recovery');await untilReady(call,recoveryRef);
+    assert.equal(JSON.parse((await call('ai_capabilities',{connectionRef:recoveryRef})).content[0].text).terminal,true);
+    assert.equal(JSON.parse((await call('apps_state',{connectionRef:host})).content[0].text).resourceKind,'app');
+    assert.equal((await call('visuals_state',{connectionRef:ref})).structuredContent.resourceKind,'visual');
+    await call('terminal_disconnect',{connectionRef:recoveryRef});
     d.revoke('visuals');
     let events;do {events=await call('terminal_events',{connectionRef:ref,waitSeconds:1});} while(!events.content.some(v=>v.text?.includes('ai_removed')));
     assert((await call('visuals_state',{connectionRef:ref})).isError);
@@ -120,6 +131,18 @@ test('bundled STDIO retains independent Apps and Visuals credentials and operati
     assert.equal(JSON.parse((await call('apps_state',{connectionRef:host})).content[0].text).resourceKind,'app');
     const resume=await call('terminal_connect',{url:d.origin+'/visuals/ai',resume:true});assert.match(resume.content[0].text,/No saved AI session/);
     assert(d.frames.visuals.every(f=>['ai_join','ai_resume','visual_call'].includes(f.type)));
+    // A fresh process can join Recovery first. Its bare host ref remains reserved even after disconnect.
+    await client.close();await start();
+    await call('terminal_connect',{url:d.origin+'/recovery/ai',resume:true});
+    await untilReady(call,host);
+    const appRef=host+'/apps';
+    const appJoin=await call('terminal_connect',{url:d.origin+'/apps/ai',resume:true});
+    assert(appJoin.content[0].text.includes('connectionRef '+appRef+':'));
+    await untilReady(call,appRef);
+    await call('terminal_disconnect',{connectionRef:host});
+    assert((await call('ai_capabilities',{connectionRef:host})).isError);
+    assert.equal(JSON.parse((await call('apps_state',{connectionRef:appRef})).content[0].text).resourceKind,'app');
+
   }finally{await client?.close();await d.close();await rm(directory,{recursive:true,force:true});}
 });
 
