@@ -1,4 +1,5 @@
-import { deviceChannel, deviceRelayPath, DeviceVisualRequests, visualGuidance } from './device-visuals.mjs';
+import {visualGuidance} from './visual-tools.mjs';
+import { deviceChannel, deviceRelayPath, DeviceVisualRequests } from './device-visuals.mjs';
 // Run with Node >=22.4. Resume credentials stay in a private local file, never stdout or a URL.
 import { inflateSync } from 'node:zlib';
 import { open, lstat, link, unlink } from 'node:fs/promises';
@@ -766,7 +767,11 @@ export function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSo
       if (eventData.type === 'collaboration') {
         state = eventData; pending = false;
         if (visual) {
-          state = {...state, assistantCapabilities:{...state.assistantCapabilities,resourceKind:'visual',instructions:visualGuidance}};
+          const {apps: ignoredApps, visual_id: visualId, assistantCapabilities: caps, ...visualState} = state;
+          const {apps: ignoredCapability, ...visualCaps} = caps;
+          state = {...visualState, ...(visualId ? {visualId} : {}), assistantCapabilities:{
+            ...visualCaps,scope:caps.scope || state.scope,...(visualId ? {visualId} : {}),resourceKind:'visual',instructions:visualGuidance
+          }};
           emit(state);
           return;
         }

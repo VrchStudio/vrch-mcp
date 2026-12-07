@@ -8,7 +8,7 @@ const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;',
 const cookies = header => Object.fromEntries(String(header || '').split(';').map(part => part.trim().split('=')));
 const oauthErrors = new Set(['invalid_request', 'invalid_client_metadata', 'invalid_client', 'invalid_redirect_uri', 'invalid_grant', 'invalid_target', 'unsupported_grant_type', 'invalid_token', 'pairing_unavailable', 'invalid_pairing_proof', 'pairing_conflict', 'invalid_browser_session']);
 
-export function createRemoteHTTPHandler({auth, resource, handleMCP, sdkValidation = false, requestLimit = {}, onRegistrationFailure = () => {}}) {
+export function createRemoteHTTPHandler({auth, resource, handleMCP, onCatalogChange, sdkValidation = false, requestLimit = {}, onRegistrationFailure = () => {}}) {
   const target = new URL(resource), origin = target.origin, metadata = auth.metadata();
   if (typeof handleMCP !== 'function' || new URL(metadata.issuer).origin !== origin) throw Error('Invalid remote HTTP configuration.');
   const protectedPath = '/.well-known/oauth-protected-resource' + (target.pathname === '/' ? '' : target.pathname);
@@ -40,6 +40,7 @@ export function createRemoteHTTPHandler({auth, resource, handleMCP, sdkValidatio
     return legacy?.startsWith(id + '.') ? legacy.slice(id.length + 1) : '';
   }
   const changes=catalogEvents(auth), requests=createPrincipalRateLimit(requestLimit);
+  const unsubscribe=onCatalogChange?.(changes.changed);
   const handler=async (request, response) => {
     try {
       if (request.headers.host !== target.host || request.headers.origin && request.headers.origin !== origin) {
@@ -177,6 +178,6 @@ export function createRemoteHTTPHandler({auth, resource, handleMCP, sdkValidatio
       else response.end();
     }
   };
-  handler.close=()=>{requests.clear();changes.close();};
+  handler.close=()=>{requests.clear();unsubscribe?.();changes.close();};
   return handler;
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use dedicated Visuals tools to create, import, edit, preview and save .visual works within the approved device scope.
+
 - Join a device My Visuals invitation to edit, preview and save the selected visual alongside a separate My Apps session.
 
 - App authoring now explains K1 playback and the optional hold-to-open Menu shortcut.

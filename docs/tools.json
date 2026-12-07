@@ -868,18 +868,140 @@
       }
     },
     {
-      "name": "apps_read_text",
-      "description": "Read a UTF-8 file from the approved My Visuals workspace, including its text and SHA-256.",
+      "name": "visuals_list",
+      "description": "List visuals within this invitation. Use visualId to open a listed visual.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": [
+              "integer",
+              "string",
+              "null"
+            ]
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_state",
+      "description": "Read the active visual workspace, saved and draft revisions, and preview binding.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visualId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_open",
+      "description": "Open a visual within this invitation. A work invitation can reopen only its selected visual.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visualId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedRevision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+          }
+        },
+        "required": [
+          "visualId",
+          "operationId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_create",
+      "description": "Create a named .visual in the approved library and open it for editing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+          }
+        },
+        "required": [
+          "name",
+          "operationId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_read_text",
+      "description": "Read the text and SHA-256 of one editable file in the active visual workspace.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "workspaceId": {
-            "type": "string",
-            "format": "uuid"
+            "type": "string"
           },
           "path": {
-            "type": "string",
-            "maxLength": 512
+            "type": "string"
           },
           "connectionRef": {
             "type": "string",
@@ -896,31 +1018,31 @@
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
-        "openWorldHint": true
+        "openWorldHint": false
       }
     },
     {
-      "name": "apps_write_text",
-      "description": "Edit a UTF-8 file in the approved My Visuals workspace using its current SHA-256. Read apps_state for the updated draft revision.",
+      "name": "visuals_write_text",
+      "description": "Replace a visual workspace file using the SHA-256 returned by visuals_read_text.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "workspaceId": {
-            "type": "string",
-            "format": "uuid"
+            "type": "string"
           },
           "path": {
-            "type": "string",
-            "maxLength": 512
+            "type": "string"
           },
           "content": {
             "type": "string"
           },
           "expectedSha256": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
           },
           "connectionRef": {
             "type": "string",
@@ -931,26 +1053,21 @@
           "workspaceId",
           "path",
           "content",
-          "expectedSha256"
+          "expectedSha256",
+          "operationId"
         ],
         "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
-        "idempotentHint": true,
-        "openWorldHint": true
+        "idempotentHint": false,
+        "openWorldHint": false
       }
     },
     {
-      "name": "apps_publish_preview",
-      "description": "Apply the exact draft revision to the approved visual preview. Use apps_save to save it to My Visuals.",
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
+      "name": "visuals_preview",
+      "description": "Apply the exact visual draft revision to its preview.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -961,7 +1078,8 @@
             "type": "string"
           },
           "operationId": {
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           },
           "connectionRef": {
             "type": "string",
@@ -974,6 +1092,163 @@
           "operationId"
         ],
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_observe",
+      "description": "Observe the bound visual preview. Read visuals_state or visuals_input_targets for its current binding.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "instanceId": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expectedRevision": {
+            "type": "string"
+          },
+          "maxSide": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+          }
+        },
+        "required": [
+          "workspaceId",
+          "instanceId",
+          "generation",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_save",
+      "description": "Save the exact visual draft revision to the device library.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "string"
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+          }
+        },
+        "required": [
+          "workspaceId",
+          "expectedRevision",
+          "operationId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_input_targets",
+      "description": "Read the active visual preview binding.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connectionRef": {
+            "type": "string",
+            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_import",
+      "description": "Import .visual package bytes into the approved library. Send at most 128 KiB per call as standard base64. For a larger package send sequential chunks with the same filename, operationId, total size and full-file SHA-256. Use the returned nextOffset. Retrying the same chunk uses its original offset and bytes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[^/\\\\]+\\.visual$"
+          },
+          "dataBase64": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 174764
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 68157440
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+          }
+        },
+        "required": [
+          "name",
+          "dataBase64",
+          "operationId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
       }
     },
     {
@@ -1087,7 +1362,7 @@
     },
     {
       "name": "terminal_connect",
-      "description": "Join an invited device Terminal. Each invited host is a separate connection named by its connectionRef (the invitation host); connecting another host never replaces or disconnects one already connected. To resume a retained approval, pass that host URL with resume:true; no new invitation is needed. Wait for the human to approve once. Approval grants terminal observation and on-demand screenshots; Apps invitations grant AI editing on approval; ordinary Terminal invitations require the human to grant input control. My Visuals uses its own host/visuals connectionRef and selected visual workspace.",
+      "description": "Join a device Terminal, My Apps or My Visuals invitation. Each invited host is a separate connection named by its connectionRef (the invitation host); connecting another host never replaces or disconnects one already connected. To resume a retained approval, pass that host URL with resume:true; no new invitation is needed. Wait for the human to approve once. Approval grants terminal observation and on-demand screenshots; Apps invitations grant AI editing on approval; ordinary Terminal invitations require the human to grant input control. My Visuals uses its own host/visuals connectionRef and selected visual workspace.",
       "inputSchema": {
         "type": "object",
         "properties": {

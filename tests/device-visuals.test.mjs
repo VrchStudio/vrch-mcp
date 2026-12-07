@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {randomBytes,randomUUID} from 'node:crypto';
+import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {chmod,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
+import {createServer} from 'node:http';
+import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import {ToolListChangedNotificationSchema} from '@modelcontextprotocol/sdk/types.js';
+import {createRemoteHTTPHandler} from '../src/remote-http.mjs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {WebSocket,WebSocketServer} from 'ws';
 import {createRegisteredTargetResolver} from '../remote/targets.mjs';
+import {visualTools, visualWireCall} from '../src/visual-tools.mjs';
 import {deviceChannel} from '../src/device-visuals.mjs';
 import {until} from './helpers/relay.mjs';
 
@@ -24,7 +29,7 @@ async function device() {
     grants.add(channel);
     send(channel,resume ? {type:'ai_resumed',leaseExpiresAt:0} : {type:'ai_approved',credential:channel+'-key',requestId:channel+'-id',leaseExpiresAt:0});
     send(channel,{type:'collaboration',owner:'ai',epoch:7,assistantProtocol:'vrch-ai-assist-v1',
-      ...(channel==='visuals'?{assistantCapabilities:{visuals:true}}:{apps:'vrch-apps-v1',assistantCapabilities:{apps:true}})});
+      ...(channel==='visuals'?{assistantCapabilities:{visuals:true,scope:'library',visualAuthoring:true}}:{apps:'vrch-apps-v1',assistantCapabilities:{apps:true}})});
   }
   server.on('connection',(ws,req)=>{
     const channel = req.url === '/vrch-ws/visuals-terminal-assist' ? 'visuals' : 'apps';
@@ -38,7 +43,7 @@ async function device() {
       }
       if(frame.type==='visual_call'){
         assert.equal(channel,'visuals');assert.equal(frame.epoch,7);
-        const result=good({resourceKind:'visual',name:frame.name});
+        const result=good({resourceKind:'visual',app:{appId:'local.fixture',name:'Fixture visual'}});
         if(frame.name==='apps_observe')result.content.push({type:'image',mimeType:'image/png',data:'aW1hZ2U='});
         send(channel,{type:'visual_result',id:frame.id,result});
       }
@@ -49,7 +54,7 @@ async function device() {
     });
   });
   return {origin:'http://127.0.0.1:'+server.address().port,frames,admit,
-    visualAvailability(visuals){send('visuals',{type:'collaboration',epoch:7,owner:'ai',assistantCapabilities:{visuals}});},
+    visualAvailability(visuals,scope='library',visualAuthoring=true){send('visuals',{type:'collaboration',epoch:7,owner:'ai',assistantCapabilities:{visuals,scope,visualAuthoring}});},
     revoke(channel){grants.delete(channel);send(channel,{type:'error',code:'ai_removed'});},
     close(){for(const ws of server.clients)ws.terminate();return new Promise(resolve=>server.close(resolve));}};
 }
@@ -66,22 +71,35 @@ test('bundled STDIO retains independent Apps and Visuals credentials and operati
   let client;
   async function start(){
     client=new Client({name:'device-visual-test',version:'1'});
-    await client.connect(new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL('../dist/vrch-mcp.mjs',import.meta.url))],env:{...process.env,XDG_STATE_HOME:directory},stderr:'pipe'}));
+    await client.connect(new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL('../dist/vrch-mcp.mjs',import.meta.url)),'--tool-catalog','dynamic'],env:{...process.env,XDG_STATE_HOME:directory},stderr:'pipe'}));
   }
   const call=(name,args={})=>client.callTool({name,arguments:args});
   try{
     await start();
-    for(const channel of ['apps','visuals']){
+    const names=async()=>(await client.listTools()).tools.map(t=>t.name);
+    assert(!(await names()).some(n=>n.startsWith('visuals_') || n.startsWith('apps_')));
+    for(const channel of ['visuals','apps']){
       const join=await call('terminal_connect',{url:d.origin+'/'+channel+'/ai?invite=fixture&channel='+channel});
       assert(!join.isError); await until(()=>d.frames[channel].some(f=>f.type==='ai_join'));
       const ref=host+(channel==='visuals'?'/visuals':'');
-      assert((await call('apps_state',{connectionRef:ref})).isError);
+      assert((await call('visuals_state',{connectionRef:ref})).isError);
+      if(channel==='visuals')assert(!(await names()).some(n=>n.startsWith('visuals_') || n.startsWith('apps_')));
       d.admit(channel);await untilReady(call,ref);
+      if(channel==='visuals'){
+        assert.deepEqual((await names()).filter(n=>n.startsWith('visuals_')).sort(),visualTools.map(t=>t.name).sort());
+        assert(!(await names()).includes('apps_state'));
+        d.visualAvailability(true,'work');await untilReady(call,ref);
+        assert(!(await names()).includes('visuals_create'));
+        d.visualAvailability(true,'library',false);await untilReady(call,ref);
+        assert(!(await names()).includes('visuals_import'));
+        d.visualAvailability(true);await untilReady(call,ref);
+      }
     }
+    assert((await names()).includes('apps_state'));
     const ref=host+'/visuals';
-    assert.equal((await call('apps_state',{connectionRef:ref})).structuredContent.resourceKind,'visual');
+    assert.equal((await call('visuals_state',{connectionRef:ref})).structuredContent.resourceKind,'visual');
     assert.equal(JSON.parse((await call('apps_state',{connectionRef:host})).content[0].text).resourceKind,'app');
-    for(const name of ['apps_launch','file_upload','terminal_input','take_screenshot'])
+    for(const name of ['apps_state','apps_launch','file_upload','terminal_input','take_screenshot'])
       assert.match((await call(name,{connectionRef:ref})).content[0].text,/unsupported_capability/);
     await client.close();await start();
     for(const channel of ['apps','visuals']){
@@ -91,13 +109,14 @@ test('bundled STDIO retains independent Apps and Visuals credentials and operati
     }
     d.visualAvailability(false);
     await untilReady(call,ref);
-    assert((await call('apps_state',{connectionRef:ref})).isError);
+    assert((await call('visuals_state',{connectionRef:ref})).isError);
     d.visualAvailability(true);
     await untilReady(call,ref);
-    assert.equal((await call('apps_state',{connectionRef:ref})).structuredContent.resourceKind,'visual');
+    assert.equal((await call('visuals_state',{connectionRef:ref})).structuredContent.resourceKind,'visual');
     d.revoke('visuals');
     let events;do {events=await call('terminal_events',{connectionRef:ref,waitSeconds:1});} while(!events.content.some(v=>v.text?.includes('ai_removed')));
-    assert((await call('apps_state',{connectionRef:ref})).isError);
+    assert((await call('visuals_state',{connectionRef:ref})).isError);
+    assert(!(await names()).includes('visuals_state'));
     assert.equal(JSON.parse((await call('apps_state',{connectionRef:host})).content[0].text).resourceKind,'app');
     const resume=await call('terminal_connect',{url:d.origin+'/visuals/ai',resume:true});assert.match(resume.content[0].text,/No saved AI session/);
     assert(d.frames.visuals.every(f=>['ai_join','ai_resume','visual_call'].includes(f.type)));
@@ -140,7 +159,7 @@ test('Hosted registry pins the Visuals socket and resumes the original channel a
       const join=await call('terminal_connect',{url:origin+'/'+channel+'/ai?invite=fixture',attemptId:randomUUID()});
       const ref=refs[channel]=join.structuredContent.connectionRef; assert(ref);
       await until(()=>d.frames[channel].some(f=>f.type==='ai_join'));
-      assert.equal((await call('apps_state',{connectionRef:ref})).structuredContent.code,'approval_required');
+      assert.equal((await call(channel==='apps'?'apps_state':'visuals_state',{connectionRef:ref})).structuredContent.code,'approval_required');
       d.admit(channel);await untilReady(call,ref);
     }
     assert.notEqual(refs.apps,refs.visuals);
@@ -148,23 +167,105 @@ test('Hosted registry pins the Visuals socket and resumes the original channel a
     assert.equal((await call('ai_capabilities',v)).structuredContent.resourceKind,'visual');
     for(const name of ['apps_launch','terminal_input','apps_sdk_reference','apps_file_export','take_screenshot'])
       assert((await call(name,v)).isError);
+    const menu=async()=> (await router.handle(identity,{id:5,method:'tools/list'})).result.tools.map(t=>t.name);
+    assert((await menu()).includes('apps_state'));assert((await menu()).includes('visuals_create'));
+    for(const [name,args] of [['visuals_create',{name:'Aurora',operationId:randomUUID()}],
+      ['visuals_import',{name:'Fixture.visual',operationId:randomUUID(),dataBase64:'cGtn'}]]){
+      assert.equal((await call(name,{...v,...args})).structuredContent.phase,'succeeded');
+      assert.equal(d.frames.visuals.at(-1).name,name);
+    }
     const before=d.frames.visuals.length;
-    assert((await call('apps_observe',{...v,target:'device'})).isError);
+    assert((await call('visuals_observe',{...v,target:'device'})).isError);
     assert.equal(d.frames.visuals.length,before);
-    const observed=await call('apps_observe',{...v,workspaceId:randomUUID(),instanceId:randomUUID(),generation:1,expectedRevision:'revision'});
+    const observed=await call('visuals_observe',{...v,workspaceId:randomUUID(),instanceId:randomUUID(),generation:1,expectedRevision:'revision'});
     assert(observed.content.some(item=>item.type==='image'));
     const save={...v,workspaceId:randomUUID(),expectedRevision:'revision',operationId:randomUUID()};
-    assert.equal((await call('apps_save',save)).structuredContent.phase,'succeeded');
-    assert.equal((await call('apps_save',save)).structuredContent.phase,'succeeded');
+    assert.equal((await call('visuals_save',save)).structuredContent.phase,'succeeded');
+    assert.equal((await call('visuals_save',save)).structuredContent.phase,'succeeded');
     assert.equal(d.frames.visuals.filter(f=>f.name==='apps_save').length,1);
     router.close();router=await createRemoteRouter(config);
     assert(!(await call('terminal_connect',{...v,resume:true})).isError);
     await untilReady(call,refs.visuals);
+    assert(!(await menu()).includes('apps_state'));
+    assert.deepEqual((await menu()).filter(name=>name.startsWith('visuals_')).sort(),visualTools.map(t=>t.name).sort());
+    d.visualAvailability(true,'work');
+    for(let i=0;i<50 && (await menu()).includes('visuals_import');i++)await new Promise(r=>setTimeout(r,10));
+    assert(!(await menu()).includes('visuals_import'));
+    assert.equal((await call('visuals_create',{...v,name:'blocked',operationId:randomUUID()})).structuredContent.code,'unsupported_capability');
     assert.equal(d.frames.visuals.filter(f=>f.type==='ai_resume').length,1);
     assert.equal(d.frames.apps.filter(f=>f.type==='ai_resume').length,0);
-    assert.equal((await call('apps_state',v)).structuredContent.result.resourceKind,'visual');
+    const state=await call('visuals_state',v);
+    assert.deepEqual(state.structuredContent.result.visual,{visualId:'local.fixture',name:'Fixture visual'});
+    assert(!JSON.stringify(state).includes('appId'));
     d.revoke('visuals');
     let events;do{events=await call('terminal_events',{...v,waitSeconds:1});}while(events.structuredContent.phase!=='removed');
     assert.equal((await call('terminal_connect',{...v,resume:true})).structuredContent.code,'approval_required');
   }finally{router?.close();await d.close();await rm(directory,{recursive:true,force:true});}
+});
+
+test('Visuals schema accepts complete .visual bytes, canonical chunks and full-size offsets',()=>{
+  const max=128*1024, chunk=randomBytes(max), id=randomUUID();
+  const first={name:'Song.visual',dataBase64:chunk.toString('base64'),operationId:id};
+  const wire=args=>visualWireCall('visuals_import',args);
+  assert.deepEqual(wire(first),{name:'visuals_import',arguments:first});
+  const digest=createHash('sha256').update(chunk).digest('hex');
+  assert.deepEqual(wire({...first,size:max,sha256:digest}).arguments.sha256,digest);
+  const middle={...first,size:65*1024*1024,offset:max,sha256:digest};
+  assert.deepEqual(wire(middle),wire({...middle}));
+  const last={...middle,offset:middle.size-max};assert.equal(wire(last).arguments.offset,last.offset);
+  const pattern=visualTools.find(t=>t.name==='visuals_import').inputSchema.properties.name.pattern;
+  assert(new RegExp(pattern).test(first.name));
+  for(const override of [
+    {name:'../Song.visual'},{name:'C:\\Song.visual'},{name:'Song.zip'},{dataBase64:'a='},
+    {dataBase64:Buffer.alloc(max+1).toString('base64')},{size:max-1},{size:max+1},
+    {offset:1},{offset:-1},{offset:0.5},{size:65*1024*1024+1,sha256:digest},{sha256:'bad'},{operationId:'not-an-id'}
+  ])assert.throws(()=>wire({...first,...override}),{code:'invalid_data'});
+  assert.throws(()=>wire({...first,size:max,sha256:'0'.repeat(64)}),{code:'digest_mismatch'});
+  const opened=visualWireCall('visuals_open',{visualId:'local.fixture',operationId:id});
+  assert.deepEqual(opened,{name:'apps_open',arguments:{appId:'local.fixture',operationId:id}});
+  assert.throws(()=>visualWireCall('visuals_open',{appId:'local.fixture',operationId:id}),{code:'invalid_data'});
+});
+
+test('Hosted OAuth client receives native tool menu changes over its existing HTTP stream', {skip:major===22&&minor<13},async()=>{
+  const {createRemoteRouter}=await import('../src/remote-router.mjs');
+  const d=await device(), dir=await mkdtemp(join(tmpdir(),'visual-menu-http-')), server=createServer();
+  const sdk=new Client({name:'menu-http',version:'1'});
+  let router,handler;
+  try {
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const url=new URL('/synth','http://127.0.0.1:'+server.address().port);
+    class LocalSocket extends WebSocket {
+      constructor(address){super(d.origin.replace('http:','ws:')+new URL(address).pathname);}
+    }
+    router=await createRemoteRouter({filename:join(dir,'menu.sqlite'),credentialDirectory:join(dir,'credentials'),
+      encryptionKey:randomBytes(32),resolveRegisteredTarget:async()=>({deviceId,origin:'https://device.example',channel:'visuals',WebSocketImpl:LocalSocket})});
+    const auth={metadata:()=>({issuer:url.origin}),authenticate:token=>({issuer:url.origin,principal:token,oauthClientId:'sdk'})};
+    handler=createRemoteHTTPHandler({auth,resource:url.href,handleMCP:router.handle,onCatalogChange:router.onCatalogChange});
+    server.on('request',handler);
+    await sdk.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:'Bearer owner'}}}));
+    let names=(await sdk.listTools()).tools.map(t=>t.name);
+    assert(names.includes('apps_state'));assert(!names.includes('visuals_import'));
+    let sequence=0, applied=0;
+    sdk.setNotificationHandler(ToolListChangedNotificationSchema,async()=>{
+      const seq=++sequence, next=(await sdk.listTools()).tools.map(t=>t.name);
+      if(seq>applied){names=next;applied=seq;}
+    });
+    const result=await sdk.callTool({name:'terminal_connect',arguments:{url:'https://device.example/visuals/ai?invite=fixture',attemptId:randomUUID()}});
+    await until(()=>!names.includes('apps_state') && d.frames.visuals.some(f=>f.type==='ai_join'));
+    assert(!names.includes('visuals_state'));
+    d.admit('visuals');await until(()=>names.includes('visuals_import'));
+    assert(!names.includes('apps_state'));
+    const ref={connectionRef:result.structuredContent.connectionRef};
+    const state=await sdk.callTool({name:'visuals_state',arguments:ref});
+    assert.equal(state.structuredContent.result.visual.visualId,'local.fixture');
+    const other={issuer:url.origin,principal:'other',oauthClientId:'sdk'};
+    const separate=await router.handle(other,{id:9,method:'tools/list'});
+    assert(!separate.result.tools.some(t=>t.name.startsWith('visuals_')));
+    d.visualAvailability(true,'work');await until(()=>!names.includes('visuals_import'));
+    assert(names.includes('visuals_state'));
+    d.revoke('visuals');await until(()=>!names.includes('visuals_state'));
+  }finally{
+    await sdk.close();handler?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
+    router?.close();await d.close();await rm(dir,{recursive:true,force:true});
+  }
 });

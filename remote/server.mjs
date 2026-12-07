@@ -35,7 +35,7 @@ const router = await createRemoteRouter({browserTargets,serverVersion:version,bu
   resolveRegisteredTarget: createRegisteredTargetResolver({directoryURL: required('VRCH_MCP_DIRECTORY_URL')})});
 const authMetadata = auth.metadata;
 auth.metadata = () => ({...authMetadata(), client_id_metadata_document_supported: true});
-const handler = createRemoteHTTPHandler({auth, resource, handleMCP: router.handle, sdkValidation, onRegistrationFailure: value => process.stderr.write(JSON.stringify({event:'oauth_registration_rejected',...value}) + '\n')});
+const handler = createRemoteHTTPHandler({auth, resource, handleMCP: router.handle, onCatalogChange:router.onCatalogChange, sdkValidation, onRegistrationFailure: value => process.stderr.write(JSON.stringify({event:'oauth_registration_rejected',...value}) + '\n')});
 const server=createServer(handler);
 if(browserTargets)server.on('upgrade',(request,socket,head)=>browserTargets.upgrade(request,socket,head));
 server.requestTimeout = 30000; server.headersTimeout = 10000;
