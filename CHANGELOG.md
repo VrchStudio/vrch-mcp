@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Hosted connectors can discover Visuals tools before opening an invitation.
+
 - Connect to Recovery, My Apps and My Visuals on the same device at once with the local MCP client.
 
 - Use dedicated Visuals tools to create, import, edit, preview and save .visual works within the approved device scope.

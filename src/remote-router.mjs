@@ -250,25 +250,10 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
     }
     return tool;
   });
-  const menuCache = new Map();
+  // Hosted clients can register schemas before any device is connected and cache them across grants.
+  // Per-invitation authorization is enforced in call(), using the supplied connectionRef.
+  const catalogInfo = {revision:digest(canonical(catalog)),toolCount:catalog.length};
   const catalogListeners = new Set();
-  function menuFor(key) {
-    // List all ready targets owned by this identity. Actions still require one exact connectionRef.
-    const rows = db.prepare("SELECT channel,phase,capabilities FROM connections WHERE owner=? AND phase IN ('connecting','pending','approved','resuming','ready')").all(key);
-    const visuals = rows.filter(r=>r.channel === 'visuals');
-    const includeApps = rows.some(r=>r.channel !== 'visuals' && (!visuals.length || r.phase === 'ready')) || (!rows.length &&
-      !db.prepare("SELECT 1 FROM connections WHERE owner=? AND channel='visuals' LIMIT 1").get(key));
-    const caps = visuals.filter(r=>r.phase === 'ready' && r.capabilities).map(r=>JSON.parse(r.capabilities));
-    const includeWork = caps.some(c=>c.visuals);
-    const includeLibrary = caps.some(c=>c.visuals && c.scope==='library' && c.visualAuthoring === true);
-    const cacheKey = [includeApps,includeWork,includeLibrary].join('/');
-    if (!menuCache.has(cacheKey)) {
-      const tools = catalog.filter(t=>visualSessionTools.has(t.name) || (visualToolNames.has(t.name)
-        ? allowsVisual(t.name,{visuals:includeWork,scope:includeLibrary?'library':'work',visualAuthoring:includeLibrary}) : includeApps));
-      menuCache.set(cacheKey,{tools,info:{revision:digest(canonical(tools)),toolCount:tools.length}});
-    }
-    return menuCache.get(cacheKey);
-  }
   catalogBridge.close();
   async function connect(identity, args) {
     if (args.resume === true) {
@@ -440,8 +425,7 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
         : {connectionRef,...business(result),result:{images,events}};
       return envelopes(value,{...result,content:[...content({connectionRef,phase:value.phase,...(name==='terminal_input'?{delivery:'sent',execution:'unconfirmed',message:value.message}:{}),eventCount:events.length,imageCount:images.length,body:'structuredContent'}),...(result.content||[]).filter(item=>item.type!=='text')]});
     }
-    const catalogInfo = name === 'ai_capabilities' ? menuFor(owner(identity)).info : undefined;
-    if (name === 'ai_capabilities') return envelopes({...snapshot(load(identity, connectionRef)),catalog:catalogInfo}, {...result,content:[...result.content,...content({catalog:catalogInfo,discovery:'Refresh tools/list in this conversation if the available tools differ. A catalog change does not require re-pairing.'})]});
+    if (name === 'ai_capabilities') return envelopes({...snapshot(load(identity, connectionRef)),catalog:catalogInfo}, {...result,content:[...result.content,...content({catalog:catalogInfo,discovery:'The hosted tool catalog lists all schemas. Use the capabilities of this connectionRef to select actions.'})]});
     const value={connectionRef,...business(result)};Object.assign(value,observationRetry(name,value.code));
     if(['apps_read_text','visuals_read_text'].includes(name)&&!result.isError&&typeof value.result?.text==='string')return envelopes(value,{...result,content:textBody(value.result)});
     return envelopes(value,value.retryable?{...result,content:content(value)}:result);
@@ -449,14 +433,11 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
   return {catalog, onCatalogChange(callback) {catalogListeners.add(callback);return ()=>catalogListeners.delete(callback);}, async handle(identity, message) {
     owner(identity);
     if (message.method === 'initialize') {
-      const menu=menuFor(owner(identity)).tools;
-      const instructions=menu.some(t=>t.name==='apps_state') ? initialize.instructions :
-        'Connect with terminal_connect and the invitation URL; read terminal_events until the person approves. '+visualGuidance;
+      const instructions = initialize.instructions + '\n' + visualGuidance;
       return {jsonrpc: '2.0', id: message.id, result: {...initialize, instructions: instructions + ' Remote calls require their exact connectionRef. Generate a fresh attemptId for a new invitation and an operationId before each recoverable modification. Lost responses are queried with their original IDs, never replayed with new IDs.'}};
     }
     if (message.method === 'tools/list') {
-      const {tools,info}=menuFor(owner(identity));
-      return {jsonrpc:'2.0',id:message.id,result:{tools,_meta:{'vrch.ai/catalog':info}}};
+      return {jsonrpc:'2.0',id:message.id,result:{tools:catalog,_meta:{'vrch.ai/catalog':catalogInfo}}};
     }
     if (message.method === 'ping') return {jsonrpc: '2.0', id: message.id, result: {}};
     if (message.method !== 'tools/call') return {jsonrpc: '2.0', id: message.id, error: {code: -32601, message: 'Method not found'}};

@@ -5,7 +5,6 @@ import {chmod,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {createServer} from 'node:http';
 import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import {ToolListChangedNotificationSchema} from '@modelcontextprotocol/sdk/types.js';
 import {createRemoteHTTPHandler} from '../src/remote-http.mjs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -209,11 +208,11 @@ test('Hosted registry pins the Visuals socket and resumes the original channel a
     router.close();router=await createRemoteRouter(config);
     assert(!(await call('terminal_connect',{...v,resume:true})).isError);
     await untilReady(call,refs.visuals);
-    assert(!(await menu()).includes('apps_state'));
+    assert((await menu()).includes('apps_state'));
     assert.deepEqual((await menu()).filter(name=>name.startsWith('visuals_')).sort(),visualTools.map(t=>t.name).sort());
     d.visualAvailability(true,'work');
-    for(let i=0;i<50 && (await menu()).includes('visuals_import');i++)await new Promise(r=>setTimeout(r,10));
-    assert(!(await menu()).includes('visuals_import'));
+    await until(async()=> (await call('ai_capabilities',v)).structuredContent.capabilities.scope==='work');
+    assert((await menu()).includes('visuals_import'));
     assert.equal((await call('visuals_create',{...v,name:'blocked',operationId:randomUUID()})).structuredContent.code,'unsupported_capability');
     assert.equal(d.frames.visuals.filter(f=>f.type==='ai_resume').length,1);
     assert.equal(d.frames.apps.filter(f=>f.type==='ai_resume').length,0);
@@ -249,7 +248,7 @@ test('Visuals schema accepts complete .visual bytes, canonical chunks and full-s
   assert.throws(()=>visualWireCall('visuals_open',{appId:'local.fixture',operationId:id}),{code:'invalid_data'});
 });
 
-test('Hosted OAuth client receives native tool menu changes over its existing HTTP stream', {skip:major===22&&minor<13},async()=>{
+test('A hosted client can cache schemas before pairing and use only its approved Visuals grant', {skip:major===22&&minor<13},async()=>{
   const {createRemoteRouter}=await import('../src/remote-router.mjs');
   const d=await device(), dir=await mkdtemp(join(tmpdir(),'visual-menu-http-')), server=createServer();
   const sdk=new Client({name:'menu-http',version:'1'});
@@ -266,27 +265,30 @@ test('Hosted OAuth client receives native tool menu changes over its existing HT
     handler=createRemoteHTTPHandler({auth,resource:url.href,handleMCP:router.handle,onCatalogChange:router.onCatalogChange});
     server.on('request',handler);
     await sdk.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:'Bearer owner'}}}));
-    let names=(await sdk.listTools()).tools.map(t=>t.name);
-    assert(names.includes('apps_state'));assert(!names.includes('visuals_import'));
-    let sequence=0, applied=0;
-    sdk.setNotificationHandler(ToolListChangedNotificationSchema,async()=>{
-      const seq=++sequence, next=(await sdk.listTools()).tools.map(t=>t.name);
-      if(seq>applied){names=next;applied=seq;}
-    });
+    const discovered=await sdk.listTools();
+    const names=discovered.tools.map(tool=>tool.name);
+    assert(names.includes('apps_state'));
+    for(const tool of visualTools) assert(names.includes(tool.name));
     const result=await sdk.callTool({name:'terminal_connect',arguments:{url:'https://device.example/visuals/ai?invite=fixture',attemptId:randomUUID()}});
-    await until(()=>!names.includes('apps_state') && d.frames.visuals.some(f=>f.type==='ai_join'));
-    assert(!names.includes('visuals_state'));
-    d.admit('visuals');await until(()=>names.includes('visuals_import'));
-    assert(!names.includes('apps_state'));
     const ref={connectionRef:result.structuredContent.connectionRef};
-    const state=await sdk.callTool({name:'visuals_state',arguments:ref});
-    assert.equal(state.structuredContent.result.visual.visualId,'local.fixture');
+    const call=(name,args={})=>sdk.callTool({name,arguments:{...ref,...args}});
+    await until(()=>d.frames.visuals.some(f=>f.type==='ai_join'));
+    assert.equal((await call('visuals_list')).structuredContent.code,'approval_required');
+    d.admit('visuals');
+    await until(async()=> (await call('ai_capabilities')).structuredContent.phase==='ready');
+    assert.equal((await call('visuals_list')).structuredContent.phase,'succeeded');
+    assert.equal((await call('apps_state')).structuredContent.code,'unsupported_capability');
     const other={issuer:url.origin,principal:'other',oauthClientId:'sdk'};
-    const separate=await router.handle(other,{id:9,method:'tools/list'});
-    assert(!separate.result.tools.some(t=>t.name.startsWith('visuals_')));
-    d.visualAvailability(true,'work');await until(()=>!names.includes('visuals_import'));
-    assert(names.includes('visuals_state'));
-    d.revoke('visuals');await until(()=>!names.includes('visuals_state'));
+    assert.deepEqual((await router.handle(other,{id:9,method:'tools/list'})).result.tools,discovered.tools);
+    const foreign=await router.handle(other,{method:'tools/call',params:{name:'visuals_list',arguments:ref}});
+    assert.equal(foreign.result.structuredContent.code,'context_mismatch');
+    d.visualAvailability(true,'work');
+    await until(async()=> (await call('ai_capabilities')).structuredContent.capabilities.scope==='work');
+    assert.equal((await call('visuals_create',{name:'Blocked',operationId:randomUUID()})).structuredContent.code,'unsupported_capability');
+    d.revoke('visuals');
+    await until(async()=> (await call('terminal_events',{waitSeconds:0})).structuredContent.phase==='removed');
+    assert((await call('visuals_list')).isError);
+    assert.deepEqual((await sdk.listTools()).tools,discovered.tools);
   }finally{
     await sdk.close();handler?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
     router?.close();await d.close();await rm(dir,{recursive:true,force:true});

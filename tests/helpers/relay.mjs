@@ -5,7 +5,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 export async function until(predicate) {
-  for (let i = 0; i < 300; i++) { if (predicate()) return; await pause(10); }
+  for (let i = 0; i < 300; i++) { if (await predicate()) return; await pause(10); }
   throw new Error('Expected relay state was not reached.');
 }
 export async function relay() {
