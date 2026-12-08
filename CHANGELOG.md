@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Invite AI once to the device’s My Visuals library and switch works within that session.
+
 - Hosted connectors can discover Visuals tools before opening an invitation.
 
 - Connect to Recovery, My Apps and My Visuals on the same device at once with the local MCP client.

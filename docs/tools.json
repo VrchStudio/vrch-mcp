@@ -869,7 +869,7 @@
     },
     {
       "name": "visuals_list",
-      "description": "List visuals within this invitation. Use visualId to open a listed visual.",
+      "description": "List visuals in the connected device library. Use visualId to open a listed visual.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -922,7 +922,7 @@
     },
     {
       "name": "visuals_open",
-      "description": "Open a visual within this invitation. A work invitation can reopen only its selected visual.",
+      "description": "Open a visual from the connected device library.",
       "inputSchema": {
         "type": "object",
         "properties": {

@@ -89,8 +89,6 @@ test('bundled STDIO keeps Apps, Visuals and Recovery independent on the same hos
       if(channel==='visuals'){
         assert.deepEqual((await names()).filter(n=>n.startsWith('visuals_')).sort(),visualTools.map(t=>t.name).sort());
         assert(!(await names()).includes('apps_state'));
-        d.visualAvailability(true,'work');await untilReady(call,ref);
-        assert(!(await names()).includes('visuals_create'));
         d.visualAvailability(true,'library',false);await untilReady(call,ref);
         assert(!(await names()).includes('visuals_import'));
         d.visualAvailability(true);await untilReady(call,ref);
@@ -210,10 +208,6 @@ test('Hosted registry pins the Visuals socket and resumes the original channel a
     await untilReady(call,refs.visuals);
     assert((await menu()).includes('apps_state'));
     assert.deepEqual((await menu()).filter(name=>name.startsWith('visuals_')).sort(),visualTools.map(t=>t.name).sort());
-    d.visualAvailability(true,'work');
-    await until(async()=> (await call('ai_capabilities',v)).structuredContent.capabilities.scope==='work');
-    assert((await menu()).includes('visuals_import'));
-    assert.equal((await call('visuals_create',{...v,name:'blocked',operationId:randomUUID()})).structuredContent.code,'unsupported_capability');
     assert.equal(d.frames.visuals.filter(f=>f.type==='ai_resume').length,1);
     assert.equal(d.frames.apps.filter(f=>f.type==='ai_resume').length,0);
     const state=await call('visuals_state',v);
@@ -282,10 +276,8 @@ test('A hosted client can cache schemas before pairing and use only its approved
     assert.deepEqual((await router.handle(other,{id:9,method:'tools/list'})).result.tools,discovered.tools);
     const foreign=await router.handle(other,{method:'tools/call',params:{name:'visuals_list',arguments:ref}});
     assert.equal(foreign.result.structuredContent.code,'context_mismatch');
+    // A legacy approval must expire without acquiring library permissions.
     d.visualAvailability(true,'work');
-    await until(async()=> (await call('ai_capabilities')).structuredContent.capabilities.scope==='work');
-    assert.equal((await call('visuals_create',{name:'Blocked',operationId:randomUUID()})).structuredContent.code,'unsupported_capability');
-    d.revoke('visuals');
     await until(async()=> (await call('terminal_events',{waitSeconds:0})).structuredContent.phase==='removed');
     assert((await call('visuals_list')).isError);
     assert.deepEqual((await sdk.listTools()).tools,discovered.tools);

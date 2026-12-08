@@ -246,9 +246,9 @@ const tool = (name,description,properties,required=[],readOnly=false) => ({
   annotations:{readOnlyHint:readOnly,destructiveHint:!readOnly,idempotentHint:readOnly,openWorldHint:false}
 });
 const visualTools = [
-  tool('list','List visuals within this invitation. Use visualId to open a listed visual.',{cursor:{type:['integer','string','null']}},[],true),
+  tool('list','List visuals in the connected device library. Use visualId to open a listed visual.',{cursor:{type:['integer','string','null']}},[],true),
   tool('state','Read the active visual workspace, saved and draft revisions, and preview binding.',{visualId},[],true),
-  tool('open','Open a visual within this invitation. A work invitation can reopen only its selected visual.',
+  tool('open','Open a visual from the connected device library.',
     {visualId,expectedRevision:{type:['string','null']},operationId:op},['visualId','operationId']),
   tool('create','Create a named .visual in the approved library and open it for editing.',
     {name:{type:'string',minLength:1,maxLength:80},operationId:op},['name','operationId']),
@@ -267,10 +267,10 @@ const visualTools = [
 ];
 const visualToolNames = new Set(visualTools.map(t=>t.name));
 const visualSessionTools = new Set(['terminal_connect','terminal_events','terminal_disconnect','ai_capabilities','ai_report']);
-const visualGuidance = 'For a My Visuals invitation, read ai_capabilities and visuals_state. Within a library invitation use visuals_list, visuals_open, visuals_create or visuals_import. Edit the active .visual with visuals_read_text and visuals_write_text, apply visuals_preview, inspect visuals_observe, and use visuals_save to save the draft.';
+const visualGuidance = 'For a My Visuals invitation, read ai_capabilities and visuals_state. Use visuals_list, visuals_open, visuals_create or visuals_import. Edit the active .visual with visuals_read_text and visuals_write_text, apply visuals_preview, inspect visuals_observe, and use visuals_save to save the draft.';
 function allowsVisual(name,capabilities) {
-  return capabilities?.visuals === true && visualToolNames.has(name) &&
-    (!['visuals_create','visuals_import'].includes(name) || capabilities.scope === 'library' && capabilities.visualAuthoring === true);
+  return capabilities?.visuals === true && capabilities.scope === 'library' && visualToolNames.has(name) &&
+    (!['visuals_create','visuals_import'].includes(name) || capabilities.visualAuthoring === true);
 }
 const legacyVisualMethods = {
   visuals_list:'apps_list',visuals_state:'apps_state',visuals_open:'apps_open',visuals_read_text:'apps_read_text',
@@ -1128,10 +1128,15 @@ function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSocket, e
       if (eventData.type === 'collaboration') {
         state = eventData; pending = false;
         if (visual) {
-          const {apps: ignoredApps, visual_id: visualId, assistantCapabilities: caps, ...visualState} = state;
+          const caps = state.assistantCapabilities;
+          if ((caps.scope || state.scope) !== 'library' || (state.scope && state.scope !== 'library') || caps.visualId || state.visual_id) {
+            end('ai_removed');
+            return;
+          }
+          const {apps: ignoredApps, ...visualState} = state;
           const {apps: ignoredCapability, ...visualCaps} = caps;
-          state = {...visualState, ...(visualId ? {visualId} : {}), assistantCapabilities:{
-            ...visualCaps,scope:caps.scope || state.scope,...(visualId ? {visualId} : {}),resourceKind:'visual',instructions:visualGuidance
+          state = {...visualState, assistantCapabilities:{
+            ...visualCaps,scope:'library',resourceKind:'visual',instructions:visualGuidance
           }};
           emit(state);
           return;

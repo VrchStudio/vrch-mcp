@@ -767,10 +767,15 @@ export function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSo
       if (eventData.type === 'collaboration') {
         state = eventData; pending = false;
         if (visual) {
-          const {apps: ignoredApps, visual_id: visualId, assistantCapabilities: caps, ...visualState} = state;
+          const caps = state.assistantCapabilities;
+          if ((caps.scope || state.scope) !== 'library' || (state.scope && state.scope !== 'library') || caps.visualId || state.visual_id) {
+            end('ai_removed');
+            return;
+          }
+          const {apps: ignoredApps, ...visualState} = state;
           const {apps: ignoredCapability, ...visualCaps} = caps;
-          state = {...visualState, ...(visualId ? {visualId} : {}), assistantCapabilities:{
-            ...visualCaps,scope:caps.scope || state.scope,...(visualId ? {visualId} : {}),resourceKind:'visual',instructions:visualGuidance
+          state = {...visualState, assistantCapabilities:{
+            ...visualCaps,scope:'library',resourceKind:'visual',instructions:visualGuidance
           }};
           emit(state);
           return;
