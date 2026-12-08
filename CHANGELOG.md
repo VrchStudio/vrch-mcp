@@ -1,16 +1,18 @@
 # Changelog
 
-## 0.1.10
-
-- App authoring now explains K1 playback and the optional hold-to-open Menu shortcut.
+## Hosted 0.1.2 - 2026-12-08
 
 - Delete hosted authorizations, connections, operation receipts and browser approvals 90 days after their last use.
 - Remix official Apps through AI and show progress before browser approval.
 - Explain missing Preview workspace ids and browser disconnect causes.
 - A Playground tab where the person asks for AI takes over its browser's connection from another tab of the same browser.
-
 - Keep each authorized user's hosted request allowance independent, with retry timing when busy.
 - Separate connector setup from daily App use and allow configurable browser onboarding capacity.
+- Include the 0.1.10 App authoring guidance for K1 playback and the optional Menu shortcut.
+
+## 0.1.10
+
+- App authoring now explains K1 playback and the optional hold-to-open Menu shortcut.
 
 ## 0.1.9
 
