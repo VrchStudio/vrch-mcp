@@ -12,15 +12,24 @@ const validRecord = record => record && typeof record === 'object' && !Array.isA
   && Number.isSafeInteger(record.offset) && record.offset >= 0
   && typeof record.stream === 'string' && record.stream.length <= 512;
 
+const credentialAAD = binding => Buffer.from(JSON.stringify(['vrch-mcp-credential-v1', ...fields.map(field => binding[field])]));
+const credentialFile = (directory, aad) => join(directory, createHash('sha256').update(aad).digest('hex') + '.bin');
+
+// Retention removes a forgotten connection's encrypted credential by the same binding.
+export function removeRemoteCredential(directory, binding) {
+  if (typeof directory !== 'string' || !directory || fields.some(field => typeof binding?.[field] !== 'string' || !binding[field])) return;
+  try {unlinkSync(credentialFile(directory, credentialAAD(binding)));} catch (error) {if (error.code !== 'ENOENT') throw failure();}
+}
+
 export function createRemoteCredentialStore({directory, key, binding}) {
   if (!Buffer.isBuffer(key) || key.length !== 32 || typeof process.getuid !== 'function'
       || typeof directory !== 'string' || !directory
       || fields.some(field => typeof binding?.[field] !== 'string' || !binding[field] || binding[field].length > 2048)
       || !['apps','visuals'].includes(binding.channel) || !/^[A-Za-z0-9_-]{22,128}$/.test(binding.connectionRef)) throw failure();
   // AAD binds ciphertext to all identity/routing dimensions, independently of its filename.
-  const aad = Buffer.from(JSON.stringify(['vrch-mcp-credential-v1', ...fields.map(field => binding[field])]));
+  const aad = credentialAAD(binding);
   const secret = Buffer.from(key);
-  const filename = join(directory, createHash('sha256').update(aad).digest('hex') + '.bin');
+  const filename = credentialFile(directory, aad);
   function privateDirectory() {
     mkdirSync(directory, {recursive: true, mode: 0o700});
     const info = lstatSync(directory);

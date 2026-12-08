@@ -19,3 +19,6 @@ Use scoped commits, update CHANGELOG.md, and publish immutable versioned Release
 assets and SHA-256 checksums. Confirm the GitHub CLI account is `vrch-codex` before
 external writes. Use this repository's local Git author configuration; preserve
 other workspaces and global Git identity.
+
+Deploy hosted images only under remote/RELEASE.md's Deployment source rule: EA from a tagged main commit, SG from a
+pushed branch that contains main. Run remote/check-deploy-source.sh before every image build.

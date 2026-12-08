@@ -136,6 +136,22 @@ source, image and client identities. It does not replace the local STDIO package
   in the owning deployment record. Keep secrets, raw tool output and App content
   out of release notes.
 
+## Deployment source rule
+
+SG and EA must never run code that is missing from the other side or from main.
+Before every hosted image build, run remote/check-deploy-source.sh in the build clone; it refuses a source that
+breaks this rule.
+
+- EA runs only a commit on main that carries a hosted-v* tag. Merge the PR and tag the hosted release first, then
+  build once, validate that image on SG and load the same image on EA. Never send a draft PR or branch image to EA.
+- SG may run a candidate branch, but the branch must contain the current main. Merge main into it before every SG
+  build, so SG always holds everything EA has.
+- After each EA release, merge the new main into every branch SG is testing before its next build.
+
+How it went wrong in November and December 2026: PRs #6, #7 and #9 reached SG and EA as branch images while still
+drafts, and #8 was merged to main but never deployed. EA lacked #8, SG lacked #9, and neither matched main.
+Hosted 0.1.2 brought them back together.
+
 ## Hosted 0.1.1 upgrade
 
 Adds device App observation: `apps_observe` with `target: "device"`, and `role: "output"` for the App's picture on a
@@ -147,3 +163,14 @@ edge configuration. Build once from the pushed source, validate on SG, then load
 the `mcp` service with `--no-deps` and compare grant and connection identity digests before and after. Roll back
 by recreating `mcp` with the previous image. Tag `hosted-v0.1.1`; its GitHub release keeps `make_latest: false`.
 
+## Hosted 0.1.2 upgrade
+
+Brings EA back to main. It carries the hosted changes that earlier reached SG and EA as branch images (independent
+request allowances, browser tab takeover, 90-day retention of authorizations, connections, receipts and browser
+approvals) together with the 0.1.10 four-key App guidance. No tool is added or removed; the retention sweep runs at
+startup and hourly, and existing records start their 90 days from this upgrade.
+
+Image upgrade only, built once from the hosted-v0.1.2 commit on main. Keep issuer, state directory, recovery key,
+verification key, environment file and edge configuration. Validate on SG against a copy of its state, load the same
+image on EA, recreate only the mcp container and compare grant and connection identity digests before and after.
+Roll back by recreating mcp with the previous image. Tag hosted-v0.1.2; its GitHub release keeps make_latest: false.
