@@ -174,6 +174,14 @@ existing operation journal retains bounded durable outcomes, never project files
 or observation images. Preserve that database together with the existing OAuth
 and connection databases during service updates. Do not rotate the recovery key.
 
+Stored records are deleted 90 days after their last use, at startup and hourly:
+an OAuth grant with its tokens (last use is the last token issue), a connection
+with its operation receipts and encrypted device credential (last use is the last
+tool call), and a browser target with its approvals (last use is the last time the
+tab connected). Expired tokens and pairings older than a day go at the same sweep;
+a spent refresh token stays until it expires so replay still revokes its grant.
+Records that predate this rule start their 90 days at the upgrade.
+
 Existing OAuth identities may join a browser invitation, but must receive a new
 human Invite/Allow decision for that target. A user without hardware may approve
 first-time OAuth from the Simulator using the normal pairing-code dialog. This
@@ -186,8 +194,10 @@ layers and App-reported logs; it is not a full page screenshot. The original
 `apps_preview_snapshot` remains a native shared web Preview capture for device
 connections. All calls still use an explicit connectionRef, exact instance and
 stable mutation operation IDs. A disconnected browser does not queue/replay writes.
-A live browser owner is never displaced by another socket. Idle unapproved targets
-expire after a day; active approvals remain until revoked, within the configured
+A live browser owner is not displaced by another socket, except by a tab of the same browser
+(it holds the target secret) whose hello carries takeOver after the person asked for AI there: the old
+socket receives target_moved, closes with 4410, and its bound AI ends as when a tab closes. Idle unapproved targets
+expire after a day; active approvals remain until revoked or 90 days unseen, within the configured
 capacity bound. New source and this configuration require SG validation before EA.
 
 
@@ -209,3 +219,19 @@ unchanged by Preview-only publication and observation. The original native PNG
 `apps_preview_snapshot` contract remains separate and still requires sharing.
 
 A retained AI connection belongs to one approved My Apps access session. Refreshing that same tab and ordinary service/agent restarts preserve it. Ending or replacing the human access session ends its AI approval; the old connectionRef must not resume into a replacement session. OAuth connector authorization is separate. `resumable:true` offers an attempt against retained device authorization, not permission to resurrect ended access.
+
+## Hosted request limits
+
+The edge trusts `CF-Connecting-IP` only from the local Cloudflare proxy on
+127.0.0.1. Connector setup and WebSocket upgrades use a separate per-IP budget
+(40 requests/second, burst 200). `/synth` delegates its limit to the authenticated
+HTTP handler: 5 requests/second, burst 30, per issuer/principal/OAuth client.
+Access-token refresh retains the same allowance; one user's excess traffic does
+not consume another user's budget. HTTP 429 includes `Retry-After`; rejected
+requests are not dispatched to tools. Invalid credentials still return 401.
+
+`VRCH_MCP_BROWSER_REGISTRATION_LIMIT` sets new browser identities per minute for
+the service (default 20; the SG capacity setting is 200). Reconnecting a retained
+identity does not consume that registration allowance. The 512-socket and
+4096-record limits are unchanged. The nginx template and this environment setting
+are deployment inputs; changing source does not alter an existing EA deployment.

@@ -14,7 +14,8 @@ const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.lengt
 const verifierPattern = /^[A-Za-z0-9._~-]{43,128}$/;
 const short = value => typeof value === 'string' && value.length <= 2048;
 
-export function createPairingAuthorization({filename, issuer, resource, clients, verifyPairing, clock = () => Date.now()}) {
+export function createPairingAuthorization({filename, issuer, resource, clients, verifyPairing, clock = () => Date.now(), retentionSeconds = 90 * 86400, sweepMs = 3600000}) {
+  if (![retentionSeconds, sweepMs].every(value => Number.isSafeInteger(value) && value > 0)) throw fail('invalid_configuration');
   for (const value of [issuer, resource]) {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.search) throw fail('invalid_configuration');
@@ -44,6 +45,11 @@ export function createPairingAuthorization({filename, issuer, resource, clients,
       expires INTEGER NOT NULL, spent INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS tokens_grant ON tokens(grant_id);`);
   const now = () => Math.floor(clock() / 1000);
+  // A grant is kept for retentionSeconds after it last issued tokens. Existing
+  // grants start their period at this upgrade.
+  if (!db.prepare('PRAGMA table_info(grants)').all().some(column => column.name === 'last_used'))
+    db.exec('ALTER TABLE grants ADD COLUMN last_used INTEGER NOT NULL DEFAULT 0');
+  db.prepare('UPDATE grants SET last_used=? WHERE last_used=0').run(now());
   const dynamic = createDynamicRegistration(db, now);
   const transaction = fn => {
     db.exec('BEGIN IMMEDIATE');
@@ -130,6 +136,7 @@ export function createPairingAuthorization({filename, issuer, resource, clients,
   }
   function issue(grant, allowRefresh = true) {
     const accessToken = token(), refreshToken = token();
+    db.prepare('UPDATE grants SET last_used=? WHERE id=?').run(now(), grant.id);
     db.prepare('INSERT INTO tokens(hash,grant_id,kind,expires) VALUES(?,?,?,?)').run(hash(accessToken), grant.id, 'access', now() + 900);
     if (allowRefresh) db.prepare('INSERT INTO tokens(hash,grant_id,kind,expires) VALUES(?,?,?,?)').run(hash(refreshToken), grant.id, 'refresh', now() + 30 * 86400);
     return {access_token: accessToken, ...(allowRefresh ? {refresh_token: refreshToken} : {}), token_type: 'Bearer', expires_in: 900, scope: 'vrch:mcp'};
@@ -147,7 +154,7 @@ export function createPairingAuthorization({filename, issuer, resource, clients,
         if (!value || value.phase !== 'issued' || value.code_expires <= now() || value.client_id !== params.client_id
             || value.redirect_uri !== params.redirect_uri || !same(challenge, value.pkce)) throw fail('invalid_grant');
         const grant = {id: token(), principal: value.principal, clientId: value.client_id, deviceId: value.device_id};
-        db.prepare('INSERT INTO grants(id,principal,client_id,device_id) VALUES(?,?,?,?)').run(grant.id, grant.principal, grant.clientId, grant.deviceId);
+        db.prepare('INSERT INTO grants(id,principal,client_id,device_id,last_used) VALUES(?,?,?,?,?)').run(grant.id, grant.principal, grant.clientId, grant.deviceId, now());
         db.prepare('UPDATE pairing SET phase=? WHERE id=?').run('used', value.id);
         return issue(grant, registered.grantTypes?.includes('refresh_token') !== false);
       });
@@ -174,12 +181,25 @@ export function createPairingAuthorization({filename, issuer, resource, clients,
     if (!value || value.revoked || value.expires <= now()) throw fail('invalid_token');
     return {issuer, principal: value.principal, oauthClientId: value.client_id, pairedDeviceId: value.device_id, scope: 'vrch:mcp', resource};
   }
+  // Expired tokens and finished pairings carry no further use; unused grants
+  // leave with their tokens after the retention period.
+  function sweep() {
+    const current = now(), stale = current - retentionSeconds;
+    transaction(() => {
+      db.prepare('DELETE FROM tokens WHERE expires<=? OR grant_id IN (SELECT id FROM grants WHERE last_used<=?)').run(current, stale);
+      db.prepare('DELETE FROM grants WHERE last_used<=?').run(stale);
+      db.prepare('DELETE FROM pairing WHERE expires<=?').run(current - 86400);
+    });
+  }
+  sweep();
+  const sweeper = setInterval(() => {try {sweep();} catch {}}, sweepMs);
+  sweeper.unref();
   function revoke(value, clientId, credentials = {}) {
     clientId = authenticateClient({...credentials.params, client_id: clientId}, credentials.basic);
     if (typeof value !== 'string' || value.length > 128) return;
     db.prepare('UPDATE grants SET revoked=1 WHERE client_id=? AND id IN (SELECT grant_id FROM tokens WHERE hash=?)').run(clientId, hash(value));
   }
-  return {register: dynamic.register, begin, challenge, approve: (id, proof) => decide(id, proof, true), deny: (id, proof) => decide(id, proof, false), finish, authorizationError, exchange, authenticate, revoke, close: () => db.close(),
+  return {register: dynamic.register, begin, challenge, approve: (id, proof) => decide(id, proof, true), deny: (id, proof) => decide(id, proof, false), finish, authorizationError, exchange, authenticate, revoke, sweep, close: () => {clearInterval(sweeper); db.close();},
     metadata: () => ({issuer, authorization_endpoint: issuer + '/authorize', token_endpoint: issuer + '/token', revocation_endpoint: issuer + '/revoke',
       response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'], token_endpoint_auth_methods_supported: ['none', 'client_secret_basic', 'client_secret_post'],
       registration_endpoint: issuer + '/register',

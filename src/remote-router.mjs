@@ -10,7 +10,7 @@ import {createWorkspaceText, validateWorkspaceText, workspaceTextTools} from './
 import {hostedCapabilities, hostedInstructions, reviewedPagesRevision, sdkReference, sdkReferenceTool} from './remote-guidance.mjs';
 import {createAIClient} from './client.mjs';
 import {createTerminalMCP} from './mcp.mjs';
-import {createRemoteCredentialStore} from './remote-credentials.mjs';
+import {createRemoteCredentialStore, removeRemoteCredential} from './remote-credentials.mjs';
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const fail = code => Object.assign(Error(code), {code});
 const canonical = value => JSON.stringify(value, (_key, child) => child && !Array.isArray(child) && typeof child === 'object' ? Object.fromEntries(Object.keys(child).sort().map(key => [key, child[key]])) : child);
@@ -25,7 +25,7 @@ const observationRetry = (name,code) => name==='apps_observe'&&['capture_busy','
   ? {retryable:true,retryAfterMs:250,message:'Another Preview observation is in progress. Wait for it to finish, read the current binding, then retry this read once. Do not run parallel captures.'} : {};
 
 
-export async function createRemoteRouter({filename, credentialDirectory, encryptionKey, resolveRegisteredTarget, createClient = createAIClient, waitMs = 20000, pendingWaitMs = 600000, resultDrainMs = 45000, idleMs = 1800000, buildRevision = 'unknown', serverVersion = '0.0.0-dev', browserTargets = null}) {
+export async function createRemoteRouter({filename, credentialDirectory, encryptionKey, resolveRegisteredTarget, createClient = createAIClient, waitMs = 20000, pendingWaitMs = 600000, resultDrainMs = 45000, idleMs = 1800000, buildRevision = 'unknown', serverVersion = '0.0.0-dev', browserTargets = null, clock = () => Date.now(), retentionMs = 90 * 86400000, sweepMs = 3600000}) {
   if (typeof resolveRegisteredTarget !== 'function' || !Number.isInteger(waitMs) || waitMs < 1 || waitMs > 20000) throw fail('invalid_configuration');
   const parent = lstatSync(dirname(filename));
   if (!parent.isDirectory() || parent.isSymbolicLink() || parent.uid !== process.getuid() || (parent.mode & 0o077)) throw fail('unsafe_connection_storage');
@@ -39,8 +39,31 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
     UPDATE connections SET phase='request_disconnected',code='service_restarted',capabilities=NULL WHERE phase IN ('connecting','pending');
     UPDATE connections SET phase='disconnected',code='service_restarted',capabilities=NULL WHERE phase IN ('ready','approved','resuming');
     UPDATE operations SET phase='outcome_unknown' WHERE phase='pending';`);
+  // Connections and their operation receipts are kept for retentionMs after
+  // last use. Existing connections start their period at this upgrade.
+  if (!db.prepare('PRAGMA table_info(connections)').all().some(column => column.name === 'last_used'))
+    db.exec('ALTER TABLE connections ADD COLUMN last_used INTEGER NOT NULL DEFAULT 0');
+  db.prepare('UPDATE connections SET last_used=? WHERE last_used=0').run(clock());
+  if ([retentionMs, sweepMs].some(value => !Number.isSafeInteger(value) || value < 1)) throw fail('invalid_configuration');
   if ([pendingWaitMs, resultDrainMs, idleMs].some(value => !Number.isSafeInteger(value) || value < 1)) throw fail('invalid_configuration');
   const active = new Map(), attaching = new Map();
+  function sweep() {
+    for (const record of db.prepare('SELECT * FROM connections WHERE last_used<=?').all(clock() - retentionMs)) {
+      if (active.has(record.id) || attaching.has(record.id)) continue;
+      let binding = null;
+      try {const [issuer, principal, oauthClientId] = JSON.parse(record.owner); binding = {issuer, principal, oauthClientId, deviceId: record.device, channel: 'apps', connectionRef: record.id};} catch {}
+      try {if (binding) removeRemoteCredential(credentialDirectory, binding);} catch {continue;}
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        db.prepare('DELETE FROM operations WHERE connection=?').run(record.id);
+        db.prepare('DELETE FROM connections WHERE id=?').run(record.id);
+        db.exec('COMMIT');
+      } catch {db.exec('ROLLBACK');}
+    }
+  }
+  sweep();
+  const sweeper = setInterval(() => {try {if (!closed) sweep();} catch {}}, sweepMs);
+  sweeper.unref();
   const workspaceText = createWorkspaceText(join(dirname(filename), 'workspace-transfers'));
   let closed = false;
   const owner = identity => {
@@ -51,9 +74,11 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
   const load = (identity, reference) => {
     if (typeof reference !== 'string') throw fail('connection_required');
     const value = db.prepare('SELECT * FROM connections WHERE id=? AND owner=?').get(reference, owner(identity));
-    if (!value) throw fail('context_mismatch'); return value;
+    if (!value) throw fail('context_mismatch');
+    db.prepare('UPDATE connections SET last_used=? WHERE id=?').run(clock(), value.id);
+    return value;
   };
-  const resumable = record => record.phase === 'disconnected' && ['transport_disconnected','idle_timeout','service_restarted','client_closed'].includes(record.code) || record.device.startsWith('web_') && record.phase === 'request_disconnected';
+  const resumable = record => record.phase === 'disconnected' && ['transport_disconnected','browser_offline','browser_connection_replaced','browser_peer_closed','browser_connection_lost','browser_socket_error','browser_heartbeat_timeout','browser_protocol_closed','idle_timeout','service_restarted','client_closed'].includes(record.code) || record.device.startsWith('web_') && record.phase === 'request_disconnected';
   const recovery = record => ({resumable:resumable(record),...(resumable(record)?{message:'Resume this original connectionRef with terminal_connect({connectionRef,resume:true}); retryable:false prohibits automatic replay of the interrupted tool call. Resume still checks the retained target authorization.'}:{})});
   const reference = {text:sdkReference,size:Buffer.byteLength(sdkReference),sha256:digest(sdkReference),reviewedPagesRevision,serviceRevision:buildRevision};
   const snapshot = record => ({connectionRef: record.id, phase: record.phase, retryable: false, ...recovery(record),
@@ -204,6 +229,7 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
       tool.inputSchema.properties.connectionRef = {type: 'string'};
       tool.inputSchema.required = [...tool.inputSchema.required, 'connectionRef'];
       if (durable.has(tool.name)) {tool.inputSchema.properties.operationId = {type: 'string', format: 'uuid'}; if (!tool.inputSchema.required.includes('operationId')) tool.inputSchema.required.push('operationId');}
+      if (tool.name === 'apps_create' && browserTargets) {tool.inputSchema.properties.sourceAppId={type:'string',description:'Optional official App id from apps_list, browser targets only. Copies its verified package into a new local workspace.'};tool.inputSchema.required=tool.inputSchema.required.filter(key=>key!=='name');tool.description='Create and select a new local App workspace. On browser targets, supply sourceAppId from apps_list to Remix an official App; name is optional for Remix and required for a blank App. Remix preserves files, icon and capabilities under a new App id. Edit with apps_read_text/apps_write_text, then publish_preview and save.';}
       if (tool.name === 'apps_operation_status') tool.inputSchema.properties.originalAction.description = 'Original durable action without apps_: create, open, publish_preview, publish, save, launch or write_text. Not control/interface input; keep the original connectionRef and operationId.';
       if (tool.name === 'apps_interface_input') tool.description = 'Operate an explicit active App interface. On updated web Preview/Simulator targets, event click is one atomic ordinary click; guide_start starts the current Guide. Do not split a click into remote pointerdown/up calls, which can trigger long presses. Device targets also support drag, scroll, ASCII text and keys. Host/OS permission dialogs are excluded.';
       if (tool.name === 'terminal_events') {tool.inputSchema.properties.waitSeconds.maximum = 20; tool.inputSchema.properties.waitSeconds.description = 'Optional; omit for 20 seconds. Valid range 0..20; returns early when events arrive.'; tool.description = 'Read this connection’s repeatable approval/connection state and queued events. waitSeconds defaults to 20 and cannot exceed 20; ending this wait never cancels approval or a sent operation.';}
@@ -233,7 +259,7 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
     record = db.prepare('SELECT * FROM connections WHERE owner=? AND attempt=?').get(key, args.attemptId);
     if (record) {if (record.invitation_hash !== hash) throw fail('attempt_conflict'); return envelopes(snapshot(record));}
     const id = randomBytes(24).toString('base64url');
-    db.prepare('INSERT INTO connections(id,owner,attempt,invitation_hash,device,origin,phase) VALUES(?,?,?,?,?,?,?)').run(id, key, args.attemptId, hash, target.deviceId, url.origin, 'connecting');
+    db.prepare('INSERT INTO connections(id,owner,attempt,invitation_hash,device,origin,phase,last_used) VALUES(?,?,?,?,?,?,?,?)').run(id, key, args.attemptId, hash, target.deviceId, url.origin, 'connecting', clock());
     record = load(identity, id);
     await attach(identity, record, url.href, false, target);
     return envelopes(snapshot(load(identity, id)));
@@ -284,6 +310,8 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
     if (!['terminal_events', 'ai_report', 'ai_capabilities'].includes(name) && record.phase !== 'ready') throw fail('approval_required');
     if (name === 'apps_sdk_reference') return envelopes({connectionRef: record.id, phase:'succeeded', retryable:false, result:reference}, {content:textBody({reference:'My Apps SDK v1',...reference})});
     const {connectionRef, ...values} = args;
+    if(name==='apps_create'&&values.sourceAppId!==undefined&&entry.kind!=='browser')throw fail('unsupported_capability');
+    if(name==='apps_observe'&&values.target!=='device'&&!values.workspaceId)throw Object.assign(fail('missing_workspace_id'),{message:'Preview observation requires workspaceId from apps_state (previewWorkspaceId for a browser).'});
     if (name === 'terminal_events' && (typeof (values.waitSeconds ?? 20) !== 'number' || !Number.isFinite(values.waitSeconds ?? 20) || (values.waitSeconds ?? 20) < 0 || (values.waitSeconds ?? 20) > 20)) throw fail('invalid_wait');
     const isText = name === 'apps_read_text' || name === 'apps_write_text';
     if (isText) validateWorkspaceText(name, values);
@@ -388,5 +416,5 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
       const value = {phase: 'failed', retryable: false, code, ...(help ? {message:help} : {}),...observationRetry(message.params?.name,code)};
       return {jsonrpc: '2.0', id: message.id, result: envelopes(value, {isError: true, content: content(value)})};
     }
-  }, close() {if (closed) return; for (const entry of active.values()) entry.shutdown('service_restarted'); active.clear(); closed = true; db.close();}};
+  }, sweep, close() {if (closed) return; clearInterval(sweeper); for (const entry of active.values()) entry.shutdown('service_restarted'); active.clear(); closed = true; db.close();}};
 }

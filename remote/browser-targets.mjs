@@ -49,10 +49,10 @@ function openDatabase(filename) {
   return db;
 }
 
-export function createBrowserTargets({filename, issuer, allowedOrigins, clock = () => Date.now(),
+export function createBrowserTargets({filename, issuer, allowedOrigins, clock = () => Date.now(), onDiagnostic = () => {},
   helloTimeoutMs = 10000, callTimeoutMs = 45000, pingMs = 20000, inviteTtlMs = 600000,
   registrationLimit = 20, registrationWindowMs = 60000, maxSockets = 512,
-  maxTargets = 4096, idleTargetMs = 24 * 3600000, sweepMs = 3600000,
+  maxTargets = 4096, idleTargetMs = 24 * 3600000, sweepMs = 3600000, retentionMs = 90 * 24 * 3600000,
   maxPayload = 7 * 1024 * 1024, maxControlBytes = 65536, maxCallBytes = 2 * 1024 * 1024, maxPending = 8,
   maxImages = 4, maxImageBase64 = 1398104, maxTotalImageBase64 = 6 * 1024 * 1024} = {}) {
   const issuerURL = new URL(issuer);
@@ -62,9 +62,11 @@ export function createBrowserTargets({filename, issuer, allowedOrigins, clock = 
     if (url.protocol !== 'https:' || url.origin !== value) throw fail('invalid_configuration');
     return value;
   }));
-  for (const value of [helloTimeoutMs, callTimeoutMs, pingMs, inviteTtlMs, registrationLimit, registrationWindowMs, maxSockets, maxTargets, idleTargetMs, sweepMs, maxPayload, maxControlBytes, maxCallBytes, maxPending, maxImages, maxImageBase64, maxTotalImageBase64])
+  for (const value of [helloTimeoutMs, callTimeoutMs, pingMs, inviteTtlMs, registrationLimit, registrationWindowMs, maxSockets, maxTargets, idleTargetMs, sweepMs, retentionMs, maxPayload, maxControlBytes, maxCallBytes, maxPending, maxImages, maxImageBase64, maxTotalImageBase64])
     if (!Number.isSafeInteger(value) || value < 1) throw fail('invalid_configuration');
   const db = openDatabase(filename);
+  // Targets created before last_seen existed start their period at this upgrade.
+  db.prepare('UPDATE browser_targets SET last_seen=? WHERE last_seen=0').run(clock());
   const transaction = fn => {
     db.exec('BEGIN IMMEDIATE');
     try {const result = fn(); db.exec('COMMIT'); return result;} catch (error) {db.exec('ROLLBACK'); throw error;}
@@ -82,7 +84,7 @@ export function createBrowserTargets({filename, issuer, allowedOrigins, clock = 
 
   const heartbeat = setInterval(() => {
     for (const ws of live) {
-      if (ws.vrchAlive === false) {ws.terminate(); continue;}
+      if (ws.vrchAlive === false) {ws.vrchCloseReason='browser_heartbeat_timeout';ws.terminate(); continue;}
       ws.vrchAlive = false; try {ws.ping();} catch {}
     }
   }, pingMs);
@@ -104,10 +106,20 @@ export function createBrowserTargets({filename, issuer, allowedOrigins, clock = 
         db.prepare('DELETE FROM browser_approvals WHERE target=?').run(id);
         db.prepare('DELETE FROM browser_targets WHERE id=?').run(id);
       }
+      // Approved targets unseen for the retention period leave with their approvals.
+      const expired = now - retentionMs;
+      for (const {id} of db.prepare('SELECT id FROM browser_targets WHERE last_seen<=?').all(expired)) {
+        if (sessions.has(id)) continue;
+        db.prepare('DELETE FROM browser_invites WHERE target=?').run(id);
+        db.prepare('DELETE FROM browser_approvals WHERE target=?').run(id);
+        db.prepare('DELETE FROM browser_targets WHERE id=?').run(id);
+      }
+      db.prepare("DELETE FROM browser_approvals WHERE state!='active' AND updated<=?").run(expired);
     });
   }
   const sweeper = setInterval(() => {try {sweep(true);} catch {}}, sweepMs);
   sweeper.unref();
+  try {sweep(true);} catch {}
   const targetCount = () => db.prepare('SELECT COUNT(*) AS count FROM browser_targets').get().count;
 
   function emit(binding, event) {
@@ -154,8 +166,8 @@ export function createBrowserTargets({filename, issuer, allowedOrigins, clock = 
     const {targetId} = binding.target, session = sessions.get(targetId), row = approvalOf(targetId);
     if (binding.resume) {
       if (!row || row.connection_ref !== binding.connectionRef || !same(row.oauth_client, binding.oauthClientId)) return end(binding, 'ai_resume_denied');
-      if (!session) return end(binding, 'transport_disconnected');
-      if (session.binding && session.binding !== binding) end(session.binding, 'transport_disconnected');
+      if (!session) return end(binding, 'browser_offline');
+      if (session.binding && session.binding !== binding) end(session.binding, 'browser_connection_replaced');
       return bind(session, binding, row, {type: 'ai_resumed', leaseExpiresAt: 0});
     }
     const inviteHash = binding.target.inviteHash;
@@ -193,19 +205,21 @@ export function createBrowserTargets({filename, issuer, allowedOrigins, clock = 
 
   function request(binding, name, args) {
     const session = binding.session;
-    if (closed || binding.phase !== 'attached' || session?.binding !== binding || session.ws.readyState !== 1) return Promise.resolve(notSent('disconnected'));
+    const pendingReport=name==='ai_report'&&binding.phase==='pending'&&session?.pending?.binding===binding&&session.pending.expiresAt>clock();
+    if (closed || !pendingReport&&(binding.phase !== 'attached' || session?.binding !== binding) || session?.ws.readyState !== 1) return Promise.resolve(notSent('disconnected'));
     if (typeof name !== 'string' || !TOOL.test(name) || !plain(args)) return Promise.resolve(notSent('invalid_request'));
     const row = approvalOf(binding.target.targetId);
-    if (!row || row.connection_ref !== binding.connectionRef) return Promise.resolve(notSent('approval_required'));
-    if (row.paused) return Promise.resolve(notSent('ai_paused'));
+    if (!pendingReport&&(!row || row.connection_ref !== binding.connectionRef)) return Promise.resolve(notSent('approval_required'));
+    if (row?.paused) return Promise.resolve(notSent('ai_paused'));
     if (binding.calls.size >= maxPending) return Promise.resolve(notSent('busy'));
+    if(pendingReport&&(typeof args.message!=='string'||!args.message.trim()||args.message.length>280))return Promise.resolve(notSent('invalid_request'));
     const id = token(16), deadlineAt = clock() + callTimeoutMs;
     let frame;
-    try {frame = JSON.stringify({type: 'call', id, connectionRef: binding.connectionRef, approvalId: row.id, epoch: row.epoch, name, arguments: args, deadlineAt, timeoutMs: callTimeoutMs});}
+    try {frame = JSON.stringify({type: pendingReport?'pending_report':'call', ...(pendingReport?{requestId:session.pending.requestId}:{}), id, connectionRef: binding.connectionRef, approvalId: row?.id, epoch: row?.epoch, name, arguments: args, deadlineAt, timeoutMs: callTimeoutMs});}
     catch {return Promise.resolve(notSent('invalid_request'));}
     if (Buffer.byteLength(frame) > maxCallBytes) return Promise.resolve(notSent('request_too_large'));
     return new Promise(resolve => {
-      const call = {id, epoch: row.epoch, binding, session, resolve, done: false};
+      const call = {id, epoch: row?.epoch, binding, session, resolve, done: false};
       call.timer = setTimeout(() => settle(call, unknown('request_timeout')), callTimeoutMs);
       call.timer.unref?.();
       binding.calls.set(id, call); session.calls.set(id, call);
@@ -215,8 +229,8 @@ export function createBrowserTargets({filename, issuer, allowedOrigins, clock = 
 
   function detach(session, code) {
     if (sessions.get(session.targetId) === session) sessions.delete(session.targetId);
-    if (session.pending) end(session.pending.binding, code === 'service_restarted' ? code : 'request_disconnected');
-    if (session.binding) end(session.binding, code === 'service_restarted' ? code : 'transport_disconnected');
+    if (session.pending) end(session.pending.binding, code);
+    if (session.binding) end(session.binding, code);
     for (const call of [...session.calls.values()]) settle(call, unknown('connection_interrupted'));
     session.reviews.clear();
   }
@@ -329,8 +343,18 @@ export function createBrowserTargets({filename, issuer, allowedOrigins, clock = 
       if (!row || !same(row.secret_hash, sha(message.secret)) || row.origin !== origin) throw fail('target_unauthorized');
       targetId = row.id;
       // One live owner socket per target. A dead network peer is cleared by
-      // the heartbeat; a second tab never silently takes over.
-      if (sessions.has(targetId)) throw fail('target_busy');
+      // the heartbeat; a second tab never silently takes over. A tab of the same
+      // browser (it holds the target secret) where the person asked for AI sends
+      // takeOver: the old socket is told target_moved and closed (4410), and its
+      // bound AI ends as when a tab closes.
+      if (message.takeOver !== undefined && typeof message.takeOver !== 'boolean') throw fail('invalid_request');
+      const current = sessions.get(targetId);
+      if (current) {
+        if (message.takeOver !== true) throw fail('target_busy');
+        detach(current, 'disconnected');
+        try {current.ws.send(JSON.stringify({type: 'error', code: 'target_moved'}));} catch {}
+        current.ws.close(4410, 'target_moved');
+      }
       db.prepare('UPDATE browser_targets SET last_seen=? WHERE id=?').run(clock(), targetId);
     }
     const session = {targetId, ws, capabilities, pending: null, binding: null, calls: new Map(), reviews: new Map(), pairing: false};
@@ -358,11 +382,11 @@ export function createBrowserTargets({filename, issuer, allowedOrigins, clock = 
   }
 
   function onSocket(ws, origin) {
-    live.add(ws); ws.vrchAlive = true;
+    live.add(ws); ws.vrchAlive = true;const openedAt=clock();
     let session = null;
     const timer = setTimeout(() => ws.close(4408, 'hello_timeout'), helloTimeoutMs);
     ws.on('pong', () => {ws.vrchAlive = true;});
-    ws.on('error', () => {});
+    ws.on('error', () => {ws.vrchCloseReason||='browser_socket_error';});
     ws.on('message', (data, binary) => {
       if (binary) {ws.close(1003, 'text_only'); return;}
       let message;
@@ -378,10 +402,12 @@ export function createBrowserTargets({filename, issuer, allowedOrigins, clock = 
         ws.close(closeCodes[code], code);
       }
     });
-    ws.on('close', () => {
+    ws.on('close', (closeCode) => {
       clearTimeout(timer); live.delete(ws);
       if (session && sessions.get(session.targetId) === session) {
-        detach(session, 'disconnected');
+        const code=closed?'service_restarted':ws.vrchCloseReason||(closeCode===1000||closeCode===1001||closeCode===1005?'browser_peer_closed':closeCode===1006?'browser_connection_lost':'browser_protocol_closed');
+        try{onDiagnostic({event:'browser_disconnected',code,closeCode,inFlight:session.calls.size,uptimeMs:Math.max(0,clock()-openedAt)});}catch{}
+        detach(session, code);
         if (!closed) db.prepare('UPDATE browser_targets SET last_seen=? WHERE id=?').run(clock(), session.targetId);
       }
     });
