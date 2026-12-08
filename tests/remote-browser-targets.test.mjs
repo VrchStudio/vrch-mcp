@@ -161,7 +161,7 @@ hostedTest('browser targets keep approvals across restart without replaying call
     while (!(await a.next(message => message.type === 'call')).epoch);
     a.ws.close();
     assert.equal(code(await interrupted), 'connection_interrupted');
-    assert.equal((await ai.ended()).code, 'transport_disconnected');
+    assert.equal((await ai.ended()).code, 'browser_peer_closed');
     assert.equal(code(await ai.request('apps_state', {})), 'disconnected');
 
     const a2 = await browser(h.port, {hello: {targetId: idA, secret: secretA}});
@@ -290,6 +290,28 @@ hostedTest('public entry bounds registration, first frame and control frame size
 });
 
 
+hostedTest('a tab of the same browser takes over the live owner only when asked', async () => {
+  const h=await harness();
+  try {
+    const a=await browser(h.port);const credentials={targetId:a.welcome.targetId,secret:a.welcome.secret};
+    const invitation=(await a.call('invite')).result;
+    const ai=agent(h.targets,await h.targets.resolve(invitation.url),{connectionRef:REF1});ai.start();
+    const join=await a.next(m=>m.type==='ai_join');await a.call('decision',{requestId:join.requestId,connectionRef:REF1,allow:true});
+    await ai.until(e=>e.type==='collaboration');
+    const wrongType=await browser(h.port,{hello:{...credentials,takeOver:'yes'}});
+    assert.equal(wrongType.welcome.code,'invalid_request');assert.equal(await wrongType.closed,1008);
+    const stranger=await browser(h.port,{hello:{targetId:credentials.targetId,secret:'x'.repeat(43),takeOver:true}});
+    assert.equal(stranger.welcome.code,'target_unauthorized');assert.equal(await stranger.closed,4401);
+    const b=await browser(h.port,{hello:{...credentials,takeOver:true}});
+    assert.equal(b.welcome.type,'hello');assert.equal(b.welcome.targetId,credentials.targetId);assert.equal(b.welcome.grant.connectionRef,REF1,'the approval stays with the target');
+    assert.equal((await a.next(m=>m.type==='error')).code,'target_moved');assert.equal(await a.closed,4410);
+    assert.equal((await ai.ended()).code,'disconnected','the AI bound to the old tab ends as when a tab closes');
+    const c=await browser(h.port,{hello:credentials});
+    assert.equal(c.welcome.code,'target_busy','without takeOver the new owner is not replaced');assert.equal(await c.closed,4409);
+    assert.equal((await b.call('invite')).error.code,'ai_already_approved','the new tab serves the target');
+  } finally {h.stop();}
+});
+
 hostedTest('a live owner cannot be replaced; idle unapproved targets expire without deleting approvals', async () => {
   let now=Date.now();const h=await harness({clock:()=>now,maxTargets:2,idleTargetMs:1000,registrationLimit:20});
   try {
@@ -308,8 +330,8 @@ hostedTest('a live owner cannot be replaced; idle unapproved targets expire with
     const joiningB=agent(h.targets,await h.targets.resolve(inviteB.url),{connectionRef:REF2});joiningB.start();
     await b.next(m=>m.type==='ai_join');
     a.ws.close();b.ws.close();await Promise.all([a.closed,b.closed]);
-    assert.equal((await ai.ended()).code,'transport_disconnected');
-    assert.equal((await joiningB.ended()).code,'request_disconnected');
+    assert.equal((await ai.ended()).code,'browser_peer_closed');
+    assert.equal((await joiningB.ended()).code,'browser_peer_closed');
     now+=2000;
     const c=await browser(h.port);assert.equal(c.welcome.type,'hello');
     const restored=await browser(h.port,{hello:{targetId:a.welcome.targetId,secret:a.welcome.secret}});
@@ -341,4 +363,60 @@ hostedTest('router recovers only a durable browser approval after interruption b
     assert.equal(owner.welcome.grant,null);
     const unapproved=await call('terminal_connect',{connectionRef:pending.connectionRef,resume:true});assert.equal(unapproved.phase,'denied');assert.equal(unapproved.resumable,false);assert(!owner.queue.some(m=>m.type==='ai_join'));
   }finally{router?.close();h.stop();}
+});
+
+hostedTest('pending reports are acknowledged without granting tools; heartbeat loss has a safe reason', async () => {
+  const diagnostics=[],h=await harness({pingMs:80,onDiagnostic:event=>diagnostics.push(event)});
+  try{
+    const b=await browser(h.port,{options:{autoPong:false}}),invite=(await b.call('invite')).result;
+    const ai=agent(h.targets,await h.targets.resolve(invite.url),{connectionRef:REF1});ai.start();
+    const join=await b.next(m=>m.type==='ai_join');
+    assert.equal(code(await ai.request('apps_read_text',{})),'disconnected');
+    const reporting=ai.request('ai_report',{message:'Waiting for approval.'}),frame=await b.next(m=>m.type==='pending_report');
+    assert.equal(frame.requestId,join.requestId);assert.equal(frame.connectionRef,REF1);assert.equal(frame.approvalId,undefined);
+    b.send({type:'result',id:frame.id,result:{content:[{type:'text',text:'{"reported":true}'}],structuredContent:{reported:true}}});
+    assert.equal((await reporting).structuredContent.reported,true);
+    assert.equal(code(await ai.request('ai_report',{message:'x'.repeat(281)})),'invalid_request');
+    assert.equal((await ai.ended()).code,'browser_heartbeat_timeout');
+    assert.equal(diagnostics[0].code,'browser_heartbeat_timeout');assert.equal(diagnostics[0].closeCode,1006);
+    assert.deepEqual(Object.keys(diagnostics[0]).sort(),['closeCode','code','event','inFlight','uptimeMs']);
+    assert.equal(code(await ai.request('ai_report',{message:'Late'})),'disconnected');
+  }finally{h.stop();}
+});
+
+hostedTest('an approved browser target unseen for 90 days leaves with its approval', async () => {
+  let now=Date.now();const day=86400000;const h=await harness({clock:()=>now,registrationLimit:20});
+  try {
+    const a=await browser(h.port);const credentials={targetId:a.welcome.targetId,secret:a.welcome.secret};
+    const invitation=(await a.call('invite')).result;
+    const ai=agent(h.targets,await h.targets.resolve(invitation.url),{connectionRef:REF1});ai.start();
+    const join=await a.next(m=>m.type==='ai_join');await a.call('decision',{requestId:join.requestId,connectionRef:REF1,allow:true});
+    await ai.until(e=>e.type==='collaboration');
+    a.ws.close();await a.closed;await ai.ended();
+    now+=89*day;
+    const probe=await browser(h.port);assert.equal(probe.welcome.type,'hello');probe.ws.close();await probe.closed;
+    const back=await browser(h.port,{hello:credentials});
+    assert.equal(back.welcome.grant.connectionRef,REF1,'an approval used within the period stays');
+    back.ws.close();await back.closed;
+    now+=91*day;
+    const probe2=await browser(h.port);assert.equal(probe2.welcome.type,'hello');probe2.ws.close();await probe2.closed;
+    const gone=await browser(h.port,{hello:credentials});
+    assert.equal(gone.welcome.code,'target_unauthorized');
+  } finally {h.stop();}
+});
+
+
+hostedTest('startup applies the retention period to approved targets', async () => {
+  let now=Date.now();const day=86400000;const h=await harness({clock:()=>now,registrationLimit:20});
+  try {
+    const a=await browser(h.port);const credentials={targetId:a.welcome.targetId,secret:a.welcome.secret};
+    const invitation=(await a.call('invite')).result;
+    const ai=agent(h.targets,await h.targets.resolve(invitation.url),{connectionRef:REF1});ai.start();
+    const join=await a.next(m=>m.type==='ai_join');await a.call('decision',{requestId:join.requestId,connectionRef:REF1,allow:true});
+    await ai.until(e=>e.type==='collaboration');
+    a.ws.close();await a.closed;await ai.ended();
+    now+=91*day;h.restart();
+    const gone=await browser(h.port,{hello:credentials});
+    assert.equal(gone.welcome.code,'target_unauthorized');
+  } finally {h.stop();}
 });

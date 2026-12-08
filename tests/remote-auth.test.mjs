@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash, randomBytes, generateKeyPairSync, sign, verify} from 'node:crypto';
-import {mkdtempSync, rmSync, readFileSync, statSync} from 'node:fs';
+import {mkdtempSync, rmSync, readFileSync, statSync, chmodSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const [major, minor] = process.versions.node.split('.').map(Number);
@@ -152,3 +152,42 @@ test('a fresh Synth issuer rejects old service tokens and requires a new pairing
   assert.equal(result.searchParams.get('iss'),synthIssuer);
  }finally{old.close();next.close();}
 });
+
+test('grants, tokens and pairings are removed after the retention period from last use', {skip: !supported}, async () => {
+  const {DatabaseSync} = await import('node:sqlite');
+  const directory = mkdtempSync(join(tmpdir(), 'vrch-oauth-retention-')), filename = join(directory, 'auth.sqlite');
+  let now = Date.UTC(2026, 0, 1);
+  const day = 86400000, at = () => now;
+  const reopen = () => createPairingAuthorization({filename, issuer, resource, clients, verifyPairing, clock: at});
+  let auth = reopen();
+  const rows = () => {const db = new DatabaseSync(filename); try {return ['grants', 'tokens', 'pairing'].map(table => db.prepare('SELECT COUNT(*) AS count FROM ' + table).get().count);} finally {db.close();}};
+  try {
+    const verifier = codeVerifier(), started = auth.begin(params(verifier));
+    await auth.approve(started.id, proof(auth.challenge(started.id)));
+    const code = new URL(auth.finish(started.id, started.browserSecret).redirect).searchParams.get('code');
+    let issued = auth.exchange(exchange(code, verifier));
+    now += 20 * day;
+    issued = auth.exchange({grant_type: 'refresh_token', client_id: clientId, resource, refresh_token: issued.refresh_token});
+    auth.sweep();
+    assert.deepEqual(rows(), [1, 3, 0], 'the expired access token and finished pairing go; the spent refresh token stays for replay detection until it expires');
+    now += 89 * day; auth.sweep();
+    assert.equal(rows()[0], 1, 'a grant used within the period stays');
+    now += 2 * day; auth.close(); auth = reopen();
+    assert.deepEqual(rows(), [0, 0, 0], 'a grant unused for 90 days leaves with its tokens at startup');
+  } finally {auth.close(); rmSync(directory, {recursive: true, force: true});}
+});
+
+test('grants from before last_used start their retention period at upgrade', {skip: !supported}, async () => {
+  const {DatabaseSync} = await import('node:sqlite');
+  const directory = mkdtempSync(join(tmpdir(), 'vrch-oauth-upgrade-')), filename = join(directory, 'auth.sqlite');
+  const legacy = new DatabaseSync(filename);
+  legacy.exec("CREATE TABLE grants (id TEXT PRIMARY KEY, principal TEXT NOT NULL, client_id TEXT NOT NULL, device_id TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0); INSERT INTO grants VALUES ('old','p','c','d',0);");
+  legacy.close(); chmodSync(filename, 0o600);
+  const auth = createPairingAuthorization({filename, issuer, resource, clients, verifyPairing, clock: () => Date.UTC(2026, 11, 7)});
+  try {
+    const db = new DatabaseSync(filename);
+    assert.deepEqual({...db.prepare('SELECT id,last_used FROM grants').get()}, {id: 'old', last_used: Math.floor(Date.UTC(2026, 11, 7) / 1000)});
+    db.close();
+  } finally {auth.close(); rmSync(directory, {recursive: true, force: true});}
+});
+
