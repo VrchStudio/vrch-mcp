@@ -25,7 +25,7 @@ export function createRemoteCredentialStore({directory, key, binding}) {
   if (!Buffer.isBuffer(key) || key.length !== 32 || typeof process.getuid !== 'function'
       || typeof directory !== 'string' || !directory
       || fields.some(field => typeof binding?.[field] !== 'string' || !binding[field] || binding[field].length > 2048)
-      || binding.channel !== 'apps' || !/^[A-Za-z0-9_-]{22,128}$/.test(binding.connectionRef)) throw failure();
+      || !['apps','visuals'].includes(binding.channel) || !/^[A-Za-z0-9_-]{22,128}$/.test(binding.connectionRef)) throw failure();
   // AAD binds ciphertext to all identity/routing dimensions, independently of its filename.
   const aad = credentialAAD(binding);
   const secret = Buffer.from(key);

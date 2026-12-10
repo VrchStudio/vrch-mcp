@@ -22,7 +22,7 @@ const shared = await read('src/file-transfer.mjs');
 const names = [...shared.matchAll(/^export (?:const|function|class) (\w+)/gm)].map(match => match[1]);
 const imports = new Set(["import { pathToFileURL } from 'node:url';"]);
 const parts = [`// BEGIN GENERATED SHARED FILE V2\n// Source: src/file-transfer.mjs in the pinned VRCH MCP release.\nconst sharedFileV2 = (() => {\n${shared.replace(/^export /gm, '')}\nreturn {${names.join(', ')}};\n})();\n// END GENERATED SHARED FILE V2`];
-for (const name of ['client', 'version', 'tool-metadata', 'observe', 'mcp', 'cli']) {
+for (const name of ['workspace-tools', 'visual-tools', 'device-visuals', 'client', 'version', 'tool-metadata', 'observe', 'mcp', 'cli']) {
   let source = name === 'version' ? version : await read(`src/${name}.mjs`);
   source = source.replace(/^import .*;\n/gm, line => {
     if (line.includes("from 'node:")) imports.add(line.trim());
@@ -40,7 +40,7 @@ for (const [name, options] of [
 console.log(check ? 'Generated bundles match source.' : 'Built both standalone bundles.');
 const { createTerminalMCP } = await import('../src/mcp.mjs');
 const replies = [];
-const bridge = createTerminalMCP({send: reply => replies.push(reply), toolCatalog:'stable'});
+const bridge = createTerminalMCP({send: reply => replies.push(reply), toolCatalog:'reference'});
 await bridge.receive({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25'}});
 await bridge.receive({jsonrpc:'2.0',id:2,method:'tools/list'});
 bridge.close();

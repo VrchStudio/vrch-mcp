@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.11
+
+- Invite AI once to the device’s My Visuals library and switch works within that session.
+
+- Hosted connectors can discover Visuals tools before opening an invitation.
+
+- Connect to Recovery, My Apps and My Visuals on the same device at once with the local MCP client.
+
+- Use dedicated Visuals tools to create, import, edit, preview and save .visual works within the approved device scope.
+
+- App authoring now explains K1 playback and the optional hold-to-open Menu shortcut.
+
+- Hosted OAuth recovers automatically when a client metadata provider becomes reachable again.
+
 ## Hosted 0.1.2 - 2026-12-08
 
 - Delete hosted authorizations, connections, operation receipts and browser approvals 90 days after their last use.

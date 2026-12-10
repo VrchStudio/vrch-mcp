@@ -66,6 +66,8 @@ report false because the specialized command flow is Recovery-only. Ordinary
 human Private Input remains available; never substitute ordinary input for a
 credential command. This change requires no new pairing or device grant.
 
+Hosted HTTP discovery includes both Apps and Visuals schemas before pairing, so clients can cache the catalogue. Every device call checks the exact connection reference, approval and channel. Read ai_capabilities for that reference before choosing an action.
+
 After changing the catalog during development, verify the actual client's Tool
 permissions includes the text tools and SDK reference. The service advertises tools/listChanged and supports an authenticated GET notification stream. A client may still freeze an existing conversation's catalogue; use its normal tool refresh and retain OAuth/connectionRef. Runtime fixes behind existing tools take effect without a catalogue refresh. Removing and pairing
 a connector again creates a new identity and is not a transparent refresh. A service

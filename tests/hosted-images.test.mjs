@@ -15,7 +15,7 @@ test('hosted engineering calls leave shared images for events; capture remains e
  const send=async(method,params)=>{const n=++id;await mcp.receive({jsonrpc:'2.0',id:n,method,params});return replies.find(value=>value.id===n).result;};
  const call=(name,args={})=>send('tools/call',{name,arguments:args});
  try{
-  await send('initialize');await call('terminal_connect',{url:'fixture'});
+  await send('initialize');await call('terminal_connect',{url:'https://fixture.test/apps/ai?invite=fixture'});
   assert(!(await call('apps_list')).content.some(value=>value.type==='image'));
   assert.equal((await call('terminal_events',{waitSeconds:0})).content.filter(value=>value.type==='image').length,1);
   assert(!(await call('terminal_events',{waitSeconds:0})).content.some(value=>value.type==='image'));

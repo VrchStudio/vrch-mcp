@@ -1,3 +1,5 @@
+import {deviceChannel} from './device-visuals.mjs';
+import {allowsVisual, visualToolNames, visualSessionTools, visualGuidance} from './visual-tools.mjs';
 // One hosted process owns explicit connections. HTTP sessions never select a
 // device. Device protocol/schema execution comes from the existing MCP core.
 import {DatabaseSync} from 'node:sqlite';
@@ -15,7 +17,7 @@ const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-
 const fail = code => Object.assign(Error(code), {code});
 const canonical = value => JSON.stringify(value, (_key, child) => child && !Array.isArray(child) && typeof child === 'object' ? Object.fromEntries(Object.keys(child).sort().map(key => [key, child[key]])) : child);
 const digest = value => createHash('sha256').update(value).digest('hex');
-const durable = new Set(['apps_create', 'apps_open', 'apps_publish_preview', 'apps_publish', 'apps_save', 'apps_import_inspect', 'apps_import_commit', 'apps_file_commit', 'apps_launch', 'apps_write_text']);
+const durable = new Set(['visuals_create','visuals_open','visuals_write_text','visuals_preview','visuals_save','apps_create', 'apps_open', 'apps_publish_preview', 'apps_publish', 'apps_save', 'apps_import_inspect', 'apps_import_commit', 'apps_file_commit', 'apps_launch', 'apps_write_text']);
 const hostedExcluded = new Set(['apps_file_export', 'apps_file_commit', 'apps_export_begin', 'apps_import_inspect', 'apps_import_commit']);
 const content = value => [{type: 'text', text: JSON.stringify(value)}];
 // Some hosted clients expose content only. Keep one plain body there and the
@@ -33,12 +35,15 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
   const db = new DatabaseSync(filename); chmodSync(filename, 0o600);
   db.exec(`PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;
     CREATE TABLE IF NOT EXISTS connections(id TEXT PRIMARY KEY, owner TEXT NOT NULL, attempt TEXT NOT NULL, invitation_hash TEXT NOT NULL,
-      device TEXT NOT NULL, origin TEXT NOT NULL, phase TEXT NOT NULL, code TEXT, capabilities TEXT, UNIQUE(owner,attempt));
+      device TEXT NOT NULL, origin TEXT NOT NULL, channel TEXT NOT NULL DEFAULT 'apps', phase TEXT NOT NULL, code TEXT, capabilities TEXT, UNIQUE(owner,attempt));
     CREATE TABLE IF NOT EXISTS operations(connection TEXT NOT NULL, id TEXT NOT NULL, action TEXT NOT NULL, digest TEXT NOT NULL,
       phase TEXT NOT NULL, result TEXT, PRIMARY KEY(connection,id));
     UPDATE connections SET phase='request_disconnected',code='service_restarted',capabilities=NULL WHERE phase IN ('connecting','pending');
     UPDATE connections SET phase='disconnected',code='service_restarted',capabilities=NULL WHERE phase IN ('ready','approved','resuming');
     UPDATE operations SET phase='outcome_unknown' WHERE phase='pending';`);
+  // All device connections before My Visuals were Apps; browser targets keep their web_ identity.
+  if (!db.prepare('PRAGMA table_info(connections)').all().some(field => field.name === 'channel'))
+    db.exec("ALTER TABLE connections ADD COLUMN channel TEXT NOT NULL DEFAULT 'apps'");
   // Connections and their operation receipts are kept for retentionMs after
   // last use. Existing connections start their period at this upgrade.
   if (!db.prepare('PRAGMA table_info(connections)').all().some(column => column.name === 'last_used'))
@@ -51,7 +56,7 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
     for (const record of db.prepare('SELECT * FROM connections WHERE last_used<=?').all(clock() - retentionMs)) {
       if (active.has(record.id) || attaching.has(record.id)) continue;
       let binding = null;
-      try {const [issuer, principal, oauthClientId] = JSON.parse(record.owner); binding = {issuer, principal, oauthClientId, deviceId: record.device, channel: 'apps', connectionRef: record.id};} catch {}
+      try {const [issuer, principal, oauthClientId] = JSON.parse(record.owner); binding = {issuer, principal, oauthClientId, deviceId: record.device, channel: record.channel || 'apps', connectionRef: record.id};} catch {}
       try {if (binding) removeRemoteCredential(credentialDirectory, binding);} catch {continue;}
       db.exec('BEGIN IMMEDIATE');
       try {
@@ -84,8 +89,16 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
   const snapshot = record => ({connectionRef: record.id, phase: record.phase, retryable: false, ...recovery(record),
     ...(record.code ? {code: record.code} : {}), ...(record.phase === 'request_disconnected' ? {authorizationOutcome: 'unknown'} : {}),
     ...(record.phase === 'pending' ? {deadlineKnown: !!active.get(record.id)?.inviteDeadline, ...(active.get(record.id)?.inviteDeadline ? {inviteExpiresAt: active.get(record.id).inviteDeadline} : {})} : {}),
+    ...(record.channel === 'visuals' ? {resourceKind:'visual'} : {}),
     targetKind: record.device.startsWith('web_') ? 'browser' : 'device', ...(record.phase === 'ready' && record.capabilities ? {capabilities: (record.device.startsWith('web_')?browserCapabilities:hostedCapabilities)(JSON.parse(record.capabilities))} : {})});
-  const setState = (id, phase, code = null, capabilities = null) => db.prepare('UPDATE connections SET phase=?,code=?,capabilities=? WHERE id=?').run(phase, code, capabilities && JSON.stringify(capabilities), id);
+  function setState(id,phase,code=null,capabilities=null) {
+    const row=db.prepare('SELECT owner,channel,phase,capabilities FROM connections WHERE id=?').get(id);
+    db.prepare('UPDATE connections SET phase=?,code=?,capabilities=? WHERE id=?').run(phase,code,capabilities && JSON.stringify(capabilities),id);
+    if (!row || !catalogListeners.size) return;
+    const previous = row.capabilities && JSON.parse(row.capabilities);
+    if (row.phase !== phase || previous?.scope !== capabilities?.scope || previous?.visuals !== capabilities?.visuals || previous?.visualAuthoring !== capabilities?.visualAuthoring)
+      for (const listener of catalogListeners) listener(row.owner);
+  }
   const envelopes = (value, result = {}) => ({...result, content: result.content?.length ? result.content : content(value), structuredContent: value});
   function armIdle(entry) {
     clearTimeout(entry.idleTimer);
@@ -139,12 +152,12 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
     if (browser && !browserTargets) throw fail('target_unavailable');
     const target = resolved || await (browser ? browserTargets.resolve(url, {deviceId:record.device,resume}) : resolveRegisteredTarget(url, {deviceId:record.device,resume}));
     if (closed) throw fail('service_unavailable');
-    if (target.deviceId !== record.device || target.origin !== record.origin || (browser ? target.kind !== 'browser' : typeof target.WebSocketImpl !== 'function')) throw fail('target_unavailable');
+    if (target.channel && target.channel !== record.channel || target.deviceId !== record.device || target.origin !== record.origin || (browser ? target.kind !== 'browser' : typeof target.WebSocketImpl !== 'function')) throw fail('target_unavailable');
     if (browser) return attachBrowser(identity, record, target, resume);
     active.get(record.id)?.shutdown(); active.delete(record.id);
     const pending = new Map(), entry = {requests: 0, lastCall: Date.now()};
     const credentialStore = createRemoteCredentialStore({directory: credentialDirectory, key: encryptionKey,
-      binding: {...identity, deviceId: record.device, channel: 'apps', connectionRef: record.id}});
+      binding: {...identity, deviceId: record.device, channel: record.channel, connectionRef: record.id}});
     entry.bridge = createTerminalMCP({toolCatalog: 'stable', imageDelivery: 'events', eventDelivery: 'terminal', connections: 'single', send: message => {
       if (pending.has(message.id)) {pending.get(message.id)(message.result); pending.delete(message.id);}
     }, createClient: (address, options) => {
@@ -157,6 +170,7 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
             .replace('Human screenshots arrive automatically as native image content in terminal tool results.', 'Human-shared screenshots are queued for terminal_events.')};
           if (event.type !== 'data' || entry.terminalReadable) options.emit(event);
         } catch {queueMicrotask(() => entry.shutdown());}}});
+      if (record.channel === 'visuals') entry.visualRequest = (name,args) => client.visualRequest(name,args);
       entry.appRequest = (...args) => client.appsRequest(...args);
       entry.downloadPreview = (path,ticket) => client.downloadFile(path,{purpose:'app-preview',resource:{ticket},maxBytes:1024*1024});
       entry.downloadObservation = (path,ticket) => client.downloadFile(path,{purpose:'app-observation',resource:{ticket},maxBytes:6*1024*1024});
@@ -211,7 +225,7 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
     try{await channel.start();}catch(error){notify({type:'ended',code:error.code||'transport_disconnected'});throw error;}
   }
   const replies = [];
-  const catalogBridge = createTerminalMCP({toolCatalog: 'stable', connections: 'single', send: message => replies.push(message)});
+  const catalogBridge = createTerminalMCP({toolCatalog: 'reference', connections: 'single', send: message => replies.push(message)});
   await catalogBridge.receive({jsonrpc: '2.0', id: 1, method: 'initialize'});
   await catalogBridge.receive({jsonrpc: '2.0', id: 2, method: 'tools/list'});
   const initialize = {...replies[0].result, serverInfo: {name: 'vrch-mcp-remote', version: serverVersion + (buildRevision === 'unknown' ? '' : '+' + buildRevision)}};
@@ -236,7 +250,10 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
     }
     return tool;
   });
-  const catalogInfo={revision:digest(canonical(catalog)),toolCount:catalog.length};
+  // Hosted clients can register schemas before any device is connected and cache them across grants.
+  // Per-invitation authorization is enforced in call(), using the supplied connectionRef.
+  const catalogInfo = {revision:digest(canonical(catalog)),toolCount:catalog.length};
+  const catalogListeners = new Set();
   catalogBridge.close();
   async function connect(identity, args) {
     if (args.resume === true) {
@@ -244,22 +261,24 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
       const record = load(identity, args.connectionRef);
       if (['connecting', 'pending', 'approved', 'resuming', 'ready'].includes(record.phase) && active.has(record.id)) return envelopes(snapshot(record));
       if (['removed', 'denied', 'expired', 'cancelled', 'failed'].includes(record.phase) || record.phase === 'request_disconnected' && !record.device.startsWith('web_')) throw fail('approval_required');
-      await attach(identity, record, record.origin + (record.device.startsWith('web_') ? '/synth/target' : '/apps/ai'), true);
+      await attach(identity, record, record.origin + (record.device.startsWith('web_') ? '/synth/target' : '/' + record.channel + '/ai'), true);
       return envelopes(snapshot(load(identity, record.id)));
     }
     if (args.connectionRef !== undefined || !uuid(args.attemptId) || typeof args.url !== 'string') throw fail('invalid_connection_arguments');
     const url = new URL(args.url);
-    if (url.protocol !== 'https:' || url.username || url.password || url.hash || (url.pathname !== '/apps/ai' && !(browserTargets && url.pathname === '/synth/target')) || !url.searchParams.get('invite')) throw fail('invalid_invitation');
+    if (url.protocol !== 'https:' || url.username || url.password || url.hash || (!['/apps/ai','/visuals/ai'].includes(url.pathname) && !(browserTargets && url.pathname === '/synth/target')) || !url.searchParams.get('invite')) throw fail('invalid_invitation');
+    const browser = url.pathname === '/synth/target';
+    if (browser && url.searchParams.has('channel')) throw fail('invalid_invitation');
+    const channel = browser ? 'apps' : deviceChannel(url);
     const key = owner(identity), hash = digest(url.href);
     let record = db.prepare('SELECT * FROM connections WHERE owner=? AND attempt=?').get(key, args.attemptId);
     if (record) {if (record.invitation_hash !== hash) throw fail('attempt_conflict'); return envelopes(snapshot(record));}
-    const browser=url.pathname==='/synth/target';
     const target = await (browser ? browserTargets.resolve(url.href,{resume:false}) : resolveRegisteredTarget(url.href,{resume:false}));
-    if (target.origin !== url.origin || !target.deviceId || (browser ? target.kind!=='browser' || !target.deviceId.startsWith('web_') : typeof target.WebSocketImpl !== 'function' || target.deviceId.startsWith('web_'))) throw fail('target_unavailable');
+    if (target.channel && target.channel !== channel || target.origin !== url.origin || !target.deviceId || (browser ? target.kind!=='browser' || !target.deviceId.startsWith('web_') : typeof target.WebSocketImpl !== 'function' || target.deviceId.startsWith('web_'))) throw fail('target_unavailable');
     record = db.prepare('SELECT * FROM connections WHERE owner=? AND attempt=?').get(key, args.attemptId);
     if (record) {if (record.invitation_hash !== hash) throw fail('attempt_conflict'); return envelopes(snapshot(record));}
     const id = randomBytes(24).toString('base64url');
-    db.prepare('INSERT INTO connections(id,owner,attempt,invitation_hash,device,origin,phase,last_used) VALUES(?,?,?,?,?,?,?,?)').run(id, key, args.attemptId, hash, target.deviceId, url.origin, 'connecting', clock());
+    db.prepare('INSERT INTO connections(id,owner,attempt,invitation_hash,device,origin,channel,phase,last_used) VALUES(?,?,?,?,?,?,?,?,?)').run(id, key, args.attemptId, hash, target.deviceId, url.origin, channel, 'connecting', clock());
     record = load(identity, id);
     await attach(identity, record, url.href, false, target);
     return envelopes(snapshot(load(identity, id)));
@@ -278,6 +297,9 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
     if (!catalog.some(tool => tool.name === name)) throw fail('unsupported_tool');
     if (name === 'terminal_connect') return connect(identity, args);
     const record = load(identity, args.connectionRef), entry = active.get(record.id);
+    if (!visualSessionTools.has(name) && (record.channel === 'visuals') !== visualToolNames.has(name)) throw fail('unsupported_capability');
+    if (record.channel === 'visuals' && record.phase === 'ready' && visualToolNames.has(name) &&
+        !allowsVisual(name,record.capabilities && JSON.parse(record.capabilities))) throw fail('unsupported_capability');
     if (name === 'terminal_events' && (!entry || record.phase !== 'ready' && record.phase !== 'pending')) return envelopes(snapshot(record));
     // Local receipts remain readable on their original reference while offline.
     // Never infer an outcome from another connection, even on the same device.
@@ -316,6 +338,12 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
     const isText = name === 'apps_read_text' || name === 'apps_write_text';
     if (isText) validateWorkspaceText(name, values);
     const invoke = async () => {
+      if (record.channel === 'visuals' && visualToolNames.has(name)) {
+        entry.requests++;
+        try {return await entry.visualRequest(name,values);}
+        catch (error) {return {isError:true,content:content({code:error.code || 'connection_interrupted',message:error.message})};}
+        finally {entry.requests--;}
+      }
       if(entry.kind==='browser'){
         const call=()=>entry.call('tools/call',{name,arguments:values});
         if(!['apps_control','apps_interface_input','apps_preview_input'].includes(name))return call();
@@ -397,15 +425,20 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
         : {connectionRef,...business(result),result:{images,events}};
       return envelopes(value,{...result,content:[...content({connectionRef,phase:value.phase,...(name==='terminal_input'?{delivery:'sent',execution:'unconfirmed',message:value.message}:{}),eventCount:events.length,imageCount:images.length,body:'structuredContent'}),...(result.content||[]).filter(item=>item.type!=='text')]});
     }
-    if (name === 'ai_capabilities') return envelopes({...snapshot(load(identity, connectionRef)),catalog:catalogInfo}, {...result,content:[...result.content,...content({catalog:catalogInfo,discovery:'Refresh tools/list in this conversation if the available tools differ. A catalog change does not require re-pairing.'})]});
+    if (name === 'ai_capabilities') return envelopes({...snapshot(load(identity, connectionRef)),catalog:catalogInfo}, {...result,content:[...result.content,...content({catalog:catalogInfo,discovery:'The hosted tool catalog lists all schemas. Use the capabilities of this connectionRef to select actions.'})]});
     const value={connectionRef,...business(result)};Object.assign(value,observationRetry(name,value.code));
-    if(name==='apps_read_text'&&!result.isError&&typeof value.result?.text==='string')return envelopes(value,{...result,content:textBody(value.result)});
+    if(['apps_read_text','visuals_read_text'].includes(name)&&!result.isError&&typeof value.result?.text==='string')return envelopes(value,{...result,content:textBody(value.result)});
     return envelopes(value,value.retryable?{...result,content:content(value)}:result);
   }
-  return {catalog, async handle(identity, message) {
+  return {catalog, onCatalogChange(callback) {catalogListeners.add(callback);return ()=>catalogListeners.delete(callback);}, async handle(identity, message) {
     owner(identity);
-    if (message.method === 'initialize') return {jsonrpc: '2.0', id: message.id, result: {...initialize, instructions: initialize.instructions + ' Remote calls require their exact connectionRef. Generate a fresh attemptId for a new invitation and an operationId before each recoverable modification. Lost responses are queried with their original IDs, never replayed with new IDs.'}};
-    if (message.method === 'tools/list') return {jsonrpc: '2.0', id: message.id, result: {tools: catalog,_meta:{'vrch.ai/catalog':catalogInfo}}};
+    if (message.method === 'initialize') {
+      const instructions = initialize.instructions + '\n' + visualGuidance;
+      return {jsonrpc: '2.0', id: message.id, result: {...initialize, instructions: instructions + ' Remote calls require their exact connectionRef. Generate a fresh attemptId for a new invitation and an operationId before each recoverable modification. Lost responses are queried with their original IDs, never replayed with new IDs.'}};
+    }
+    if (message.method === 'tools/list') {
+      return {jsonrpc:'2.0',id:message.id,result:{tools:catalog,_meta:{'vrch.ai/catalog':catalogInfo}}};
+    }
     if (message.method === 'ping') return {jsonrpc: '2.0', id: message.id, result: {}};
     if (message.method !== 'tools/call') return {jsonrpc: '2.0', id: message.id, error: {code: -32601, message: 'Method not found'}};
     try {return {jsonrpc: '2.0', id: message.id, result: await call(identity, message.params?.name, message.params?.arguments || {})};}

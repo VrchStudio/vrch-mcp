@@ -1,5 +1,5 @@
 {
-  "version": "0.1.10",
+  "version": "0.1.11",
   "tools": [
     {
       "name": "apps_list",
@@ -12,7 +12,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -36,7 +36,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -60,7 +60,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -92,7 +92,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -124,7 +124,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -157,7 +157,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -187,7 +187,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -217,7 +217,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -247,7 +247,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -277,7 +277,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -315,7 +315,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -364,7 +364,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -394,7 +394,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -417,7 +417,7 @@
         "properties": {
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -485,7 +485,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -529,7 +529,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -573,7 +573,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -604,7 +604,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -643,7 +643,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -685,7 +685,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -730,7 +730,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -754,7 +754,7 @@
         "properties": {
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -775,7 +775,7 @@
         "properties": {
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -796,7 +796,7 @@
         "properties": {
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -850,7 +850,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -868,6 +868,390 @@
       }
     },
     {
+      "name": "visuals_list",
+      "description": "List visuals in the connected device library. Use visualId to open a listed visual.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": [
+              "integer",
+              "string",
+              "null"
+            ]
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_state",
+      "description": "Read the active visual workspace, saved and draft revisions, and preview binding.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visualId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_open",
+      "description": "Open a visual from the connected device library.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visualId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedRevision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [
+          "visualId",
+          "operationId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_create",
+      "description": "Create a named .visual in the approved library and open it for editing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [
+          "name",
+          "operationId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_read_text",
+      "description": "Read the text and SHA-256 of one editable file in the active visual workspace.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [
+          "workspaceId",
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_write_text",
+      "description": "Replace a visual workspace file using the SHA-256 returned by visuals_read_text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "expectedSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [
+          "workspaceId",
+          "path",
+          "content",
+          "expectedSha256",
+          "operationId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_preview",
+      "description": "Apply the exact visual draft revision to its preview.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "string"
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [
+          "workspaceId",
+          "expectedRevision",
+          "operationId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_observe",
+      "description": "Observe the bound visual preview. Read visuals_state or visuals_input_targets for its current binding.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "instanceId": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expectedRevision": {
+            "type": "string"
+          },
+          "maxSide": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [
+          "workspaceId",
+          "instanceId",
+          "generation",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_save",
+      "description": "Save the exact visual draft revision to the device library.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "string"
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [
+          "workspaceId",
+          "expectedRevision",
+          "operationId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_input_targets",
+      "description": "Read the active visual preview binding.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_import",
+      "description": "Import .visual package bytes into the approved library. Send at most 128 KiB per call as standard base64. For a larger package send sequential chunks with the same filename, operationId, total size and full-file SHA-256. Use the returned nextOffset. Retrying the same chunk uses its original offset and bytes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[^/\\\\]+\\.visual$"
+          },
+          "dataBase64": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 174764
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 68157440
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [
+          "name",
+          "dataBase64",
+          "operationId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "ai_report",
       "description": "Report the current action, result or next step to the person in one or two brief sentences in their language. Works while waiting for Allow AI and after approval; never include raw commands, secrets or internal reasoning.",
       "inputSchema": {
@@ -879,7 +1263,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -916,7 +1300,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -942,7 +1326,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -963,7 +1347,7 @@
         "properties": {
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -978,7 +1362,7 @@
     },
     {
       "name": "terminal_connect",
-      "description": "Join an invited device Terminal. Each invited host is a separate connection named by its connectionRef (the invitation host); connecting another host never replaces or disconnects one already connected. To resume a retained approval, pass that host URL with resume:true; no new invitation is needed. Wait for the human to approve once. Approval grants terminal observation and on-demand screenshots; Apps invitations grant AI editing on approval; ordinary Terminal invitations require the human to grant input control.",
+      "description": "Join a device Terminal, My Apps or My Visuals invitation. Use the returned connectionRef for each device channel. Connecting another device or channel keeps existing connections active. To resume a retained approval, pass that host URL with resume:true; no new invitation is needed. Wait for the human to approve once. Approval grants terminal observation and on-demand screenshots; Apps invitations grant AI editing on approval; ordinary Terminal invitations require the human to grant input control. My Visuals uses host/visuals. My Apps and Recovery can connect to the same host concurrently.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1016,7 +1400,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -1040,7 +1424,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [
@@ -1067,7 +1451,7 @@
           },
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],
@@ -1088,7 +1472,7 @@
         "properties": {
           "connectionRef": {
             "type": "string",
-            "description": "The host connection to act on, as returned by terminal_connect (for example vrch-110.vrch.ai). Required when several hosts are connected."
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
           }
         },
         "required": [],

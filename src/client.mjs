@@ -1,3 +1,5 @@
+import {visualGuidance} from './visual-tools.mjs';
+import { deviceChannel, deviceRelayPath, DeviceVisualRequests } from './device-visuals.mjs';
 // Run with Node >=22.4. Resume credentials stay in a private local file, never stdout or a URL.
 import { inflateSync } from 'node:zlib';
 import { open, lstat, link, unlink } from 'node:fs/promises';
@@ -378,7 +380,7 @@ export function checkNativeWebSocket(WebSocketImpl) {
 function sessionStore(origin, path, purpose = "terminal") {
   if (path === false) return { read: () => null, write() {}, remove() {} };
   if (typeof process.getuid !== 'function') throw new Error('This client requires macOS or Linux private credential storage; Windows is not supported yet.');
-  path ??= join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'vrch-terminal-ai', createHash('sha256').update(purpose === 'apps' ? origin + '\napps' : origin).digest('hex') + '.json');
+  path ??= join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'vrch-terminal-ai', createHash('sha256').update(purpose === 'terminal' ? origin : origin + '\n' + purpose).digest('hex') + '.json');
   const directory = dirname(path);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const folder = lstatSync(directory);
@@ -392,7 +394,7 @@ function sessionStore(origin, path, purpose = "terminal") {
       let value;
       try { value = JSON.parse(readFileSync(fd, 'utf8')); }
       catch { throw new Error('Invalid resume record.'); }
-      if (value.version !== 1 || value.origin !== origin || (value.purpose || "terminal") !== purpose || typeof value.credential !== 'string' || !value.credential || typeof value.requestId !== 'string' || (!Number.isFinite(value.expires) || (value.expires <= 0 && purpose !== 'apps'))) throw new Error('Invalid resume record.');
+      if (value.version !== 1 || value.origin !== origin || (value.purpose || "terminal") !== purpose || typeof value.credential !== 'string' || !value.credential || typeof value.requestId !== 'string' || (!Number.isFinite(value.expires) || (value.expires < 0 || value.expires === 0 && purpose === 'terminal'))) throw new Error('Invalid resume record.');
       return value;
     } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
     finally { if (fd !== undefined) closeSync(fd); }
@@ -606,8 +608,10 @@ export function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSo
   const url = new URL(invitationURL);
   if (!['https:', 'http:'].includes(url.protocol) || (!resume && !url.searchParams.get('invite')) || url.username || url.password) throw new Error('Invalid invitation URL');
   if (url.protocol !== 'https:' && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) && url.origin !== permittedHTTPOrigin) throw new Error('Remote invitations require HTTPS or a matching --allow-http-origin setting.');
-  const purpose = /^\/apps\/ai\/?$/.test(url.pathname) || url.searchParams.get('channel') === 'apps' ? 'apps' : 'terminal';
-  const relay = new URL(purpose === 'apps' ? '/vrch-ws/apps-terminal-assist' : '/vrch-ws/terminal-assist', url);
+  const purpose = deviceChannel(url);
+  const visual = purpose === 'visuals';
+  const relay = new URL(deviceRelayPath(purpose), url);
+  const visualRequests = new DeviceVisualRequests();
   relay.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   let invite = url.searchParams.get('invite'), credential = '', requestId = '', expires = 0;
   let socket, state, pending = false, guideSent = false, offset = 0, stream = '', header = null, stopped = false, timer = null;
@@ -705,17 +709,18 @@ export function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSo
       socket.send(JSON.stringify({type:'private_cancel',operationId,epoch:state.epoch,resumeAI}));
     });
   }
-  const imageNegotiation = {fileControl:'vrch-file-v2', ...(screenshots.enabled ? { screenshots: SCREENSHOT_PROTOCOL, imageInput: true } : {})};
-  function end(code, forget = true) { if (stopped) return; stopped = true; clearTimeout(timer); if (credential) { try { if (forget) saved.remove(requestId); else persist(); } catch { emit({ type: 'resume_storage_error' }); } } credential = ''; invite = ''; upload.fail(fileError(code, 'AI access ended; incomplete file bytes are retained.'), { notify: false }); screenshots.interrupt(code, true); apps.interrupt(); interruptReports(); void fileV2.cancel().catch(() => {}); socket?.close(); emit({ type: 'ended', code }); }
+  const imageNegotiation = visual ? {} : {fileControl:'vrch-file-v2', ...(screenshots.enabled ? { screenshots: SCREENSHOT_PROTOCOL, imageInput: true } : {})};
+  function end(code, forget = true) { if (stopped) return; stopped = true; clearTimeout(timer); if (credential) { try { if (forget) saved.remove(requestId); else persist(); } catch { emit({ type: 'resume_storage_error' }); } } credential = ''; invite = ''; upload.fail(fileError(code, 'AI access ended; incomplete file bytes are retained.'), { notify: false }); screenshots.interrupt(code, true); apps.interrupt(); visualRequests.interrupt(); interruptReports(); void fileV2.cancel().catch(() => {}); socket?.close(); emit({ type: 'ended', code }); }
   function connect() {
-    if (stopped || (credential && !(purpose === 'apps' && expires === 0) && Date.now() >= expires)) { if (!stopped) end('lease_expired'); return; }
+    if (stopped || (credential && !(purpose !== 'terminal' && expires === 0) && Date.now() >= expires)) { if (!stopped) end('lease_expired'); return; }
     const ws = new WebSocketImpl(relay.href); socket = ws; ws.binaryType = 'arraybuffer'; header = null; state = null; pending = false;
     ws.addEventListener('open', () => ws.send(JSON.stringify(credential
-      ? { type: 'ai_resume', protocol: 'vrch-terminal-assist-v1', requestId, credential, outputOffset: offset, ...imageNegotiation }
+      ? { type: 'ai_resume', protocol: 'vrch-terminal-assist-v1', requestId, credential, ...(visual ? {} : {outputOffset: offset}), ...imageNegotiation }
       : { type: 'ai_join', protocol: 'vrch-terminal-assist-v1', invite, ...imageNegotiation })));
     ws.addEventListener('message', event => {
       if (ws !== socket || stopped) return;
       if (typeof event.data !== 'string') {
+        if (visual) return;
         if (!header && sharedFileV2.isFileFrame(event.data)) {fileV2.core.handle(event.data); return;}
         if (!header && screenshots.binary(event.data)) return;
         const bytes = new Uint8Array(event.data), h = header; header = null;
@@ -727,6 +732,11 @@ export function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSo
       }
       let eventData;
       try { eventData = JSON.parse(event.data); } catch { end('invalid_control'); return; }
+      if (visual) {
+        if (eventData.type === 'visual_result') {visualRequests.handle(eventData);return;}
+        if (!['ai_pending','ai_approved','ai_resumed','collaboration','error','ai_report_result'].includes(eventData.type)) return;
+        if (eventData.type === 'collaboration' && (!credential || typeof eventData.assistantCapabilities?.visuals !== 'boolean')) {end('context_mismatch');return;}
+      }
       if (eventData.type === 'ai_pending') pending = eventData.assistantProtocol === 'vrch-ai-assist-v1';
       if (eventData.type === 'private_command_result') {
         const job=privateCommands.get(eventData.operationId);
@@ -756,6 +766,20 @@ export function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSo
       if (eventData.type === 'ai_resumed') { expires = eventData.leaseExpiresAt; if (!persistApproval()) return; }
       if (eventData.type === 'collaboration') {
         state = eventData; pending = false;
+        if (visual) {
+          const caps = state.assistantCapabilities;
+          if ((caps.scope || state.scope) !== 'library' || (state.scope && state.scope !== 'library') || caps.visualId || state.visual_id) {
+            end('ai_removed');
+            return;
+          }
+          const {apps: ignoredApps, ...visualState} = state;
+          const {apps: ignoredCapability, ...visualCaps} = caps;
+          state = {...visualState, assistantCapabilities:{
+            ...visualCaps,scope:'library',resourceKind:'visual',instructions:visualGuidance
+          }};
+          emit(state);
+          return;
+        }
         if (!guideSent && state.apps === 'vrch-apps-v1') {guideSent = true; emit({type: 'apps_guide', instructions: APP_GUIDANCE});}
         screenshots.privacy(state.private || state.passwordRequired);
         if (state.file) ws.send(JSON.stringify({ type: 'file_source', id: state.file.id,
@@ -770,7 +794,7 @@ export function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSo
       if (eventData.type === 'output') { header = eventData; return; }
       if (eventData.type === 'error') {
         if (eventData.code === 'ai_resume_busy') { if (!autoReconnect) end('connection_in_use', false); else ws.close(); return; }
-        end(eventData.code, eventData.code !== 'ai_resume_denied'); return;
+        end(eventData.code, visual || eventData.code !== 'ai_resume_denied'); return;
       }
       emit(eventData);
     });
@@ -779,7 +803,7 @@ export function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSo
       if (ws !== socket || stopped || disconnected) return;
       disconnected = true;
       state = null;
-      screenshots.interrupt('disconnected'); apps.interrupt(); fileV2.interrupt(); interruptReports(); pending = false;
+      screenshots.interrupt('disconnected'); apps.interrupt(); visualRequests.interrupt(); fileV2.interrupt(); interruptReports(); pending = false;
       try { persist(); } catch { emit({ type: 'resume_storage_error' }); }
       upload.stateChanged();
       if (!credential) { end('request_disconnected'); return; }
@@ -793,6 +817,12 @@ export function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSo
     ws.addEventListener('close', retryConnection);
   }
   connect();
+  if (visual) return {
+    report, capabilities: () => state?.assistantCapabilities || null,
+    visualRequest: (name,args) => visualRequests.request(socket,state,name,args),
+    sharedScreenshots: () => [], screenshotBatches: () => [],
+    close: () => end('client_closed',false), forget: () => end('client_forgotten')
+  };
   return {
     report,
     appControl: async ({target, instanceId, generation, control, type, delta, holdMs}) => {

@@ -6,7 +6,7 @@ export function catalogEvents(auth) {
   const reads = new Map(), listeners = new Map();
   function subscribe(request,response,identity,token) {
     if (!request.headers.accept?.includes('text/event-stream')) {response.writeHead(406).end();return;}
-    const owner=JSON.stringify([identity.issuer,identity.oauthClientId,identity.principal]);
+    const owner=JSON.stringify([identity.issuer,identity.principal,identity.oauthClientId]);
     if (listeners.size>=128 || [...listeners.values()].filter(v=>v===owner).length>=8) {response.writeHead(429,{'Retry-After':'30'}).end();return;}
     listeners.set(response,owner);
     response.writeHead(200,headers);
@@ -24,11 +24,14 @@ export function catalogEvents(auth) {
     // capabilities read is an explicit way to recover a missed notification.
     const ref=reply.result?.structuredContent?.connectionRef;
     if(message.method!=='tools/call'||typeof ref!=='string')return false;
-    if(reads.has(ref)&&message.params?.name!=='ai_capabilities')return false;
-    reads.set(ref,true);if(reads.size>4096)reads.delete(reads.keys().next().value);
+    const state=reply.result.structuredContent, phase=state.phase, caps=state.capabilities;
+    const stamp=state.resourceKind==='visual' && ['terminal_connect','terminal_events','ai_capabilities','terminal_disconnect'].includes(message.params?.name)
+      ? [phase,caps?.visuals,caps?.scope,caps?.visualAuthoring].join('/') : reads.get(ref) || true;
+    if(reads.get(ref)===stamp && message.params?.name!=='ai_capabilities')return false;
+    reads.set(ref,stamp);if(reads.size>4096)reads.delete(reads.keys().next().value);
     response.writeHead(200,headers);
     response.end(notice+'event: message\ndata: '+JSON.stringify(reply)+'\n\n');
     return true;
   }
-  return {subscribe,respond,close(){for(const r of listeners.keys())r.end();}};
+  return {subscribe,respond,changed(owner){for(const [res,key] of listeners)if(key===owner)res.write(notice);},close(){for(const r of listeners.keys())r.end();}};
 }
