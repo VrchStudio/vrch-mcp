@@ -28,7 +28,7 @@ export function createTerminalMCP({ send, createClient = createAIClient, allowHT
   function event(c, value) {
     if (value.type === 'collaboration') {
       const caps = value.assistantCapabilities;
-      const changed = !c.admitted || c.visual && ['scope','visuals','visualAuthoring','visualDevice','screenshots'].some(key=>c.caps?.[key] !== caps?.[key]);
+      const changed = !c.admitted || c.visual && ['scope','visuals','visualAuthoring','visualDevice','visualDiscard','screenshots'].some(key=>c.caps?.[key] !== caps?.[key]);
       c.admitted = true; c.appsSession = value.apps === 'vrch-apps-v1'; c.caps = caps;
       if (changed && (c.visual || toolCatalog === 'dynamic')) listChanged();
     }

@@ -260,6 +260,10 @@ const visualTools = [
   tool('observe','Observe the bound visual preview. Read visuals_state or visuals_input_targets for its current binding.',
     {...binding,maxSide:{type:'integer',minimum:1,maximum:1024}},Object.keys(binding),true),
   tool('save','Save the exact visual draft revision to the device library.',edit,['workspaceId','expectedRevision','operationId']),
+  tool('discard','Discard the exact unsaved draft and reopen the last saved revision in the same workspace. Set confirmed:true only after the user explicitly agrees to discard this draft. Read visuals_state before retrying if the result is uncertain.',
+    {workspaceId,expectedRevision:{...expectedRevision,description:'The current draftRevision from visuals_state.'},
+      confirmed:{type:'boolean',description:'The user explicitly approved discarding this draft.'}},
+    ['workspaceId','expectedRevision','confirmed']),
   tool('input_targets','Read preview and current physical visual targets, including the device instance required for control and stop.',{},[],true),
   tool('launch','Start exactly the saved revision of a library visual on the device. Read visuals_state until the target reports running.',
     {visualId,expectedRevision},['visualId','expectedRevision']),
@@ -276,11 +280,12 @@ const visualTools = [
 ];
 const visualToolNames = new Set(visualTools.map(t=>t.name));
 const visualSessionTools = new Set(['terminal_connect','terminal_events','terminal_disconnect','ai_capabilities','ai_report']);
-const visualGuidance = 'For a My Visuals invitation, read ai_capabilities and visuals_state. Use visuals_list, visuals_open, visuals_create or visuals_import. Edit with visuals_read_text and visuals_write_text, apply visuals_preview, inspect visuals_observe, and use visuals_save. With device access, use visuals_launch, visuals_control, visuals_screenshot and visuals_stop. Read visuals_state or visuals_input_targets to confirm the real target and output.';
+const visualGuidance = 'For a My Visuals invitation, read ai_capabilities and visuals_state. Use visuals_list, visuals_open, visuals_create or visuals_import. Edit with visuals_read_text and visuals_write_text, apply visuals_preview, inspect visuals_observe, and use visuals_save. After the user explicitly confirms discarding a draft, call visuals_discard with its current draftRevision. With device access, use visuals_launch, visuals_control, visuals_screenshot and visuals_stop. Read visuals_state or visuals_input_targets to confirm the real target and output.';
 const deviceTools = new Set(['visuals_launch','visuals_stop','visuals_control','visuals_screenshot']);
 function allowsVisual(name,capabilities) {
   return capabilities?.visuals === true && capabilities.scope === 'library' && visualToolNames.has(name) &&
     (!deviceTools.has(name) || capabilities.visualDevice === true) &&
+    (name !== 'visuals_discard' || capabilities.visualDiscard === true) &&
     (name !== 'visuals_screenshot' || capabilities.screenshots === true) &&
     (!['visuals_create','visuals_import'].includes(name) || capabilities.visualAuthoring === true);
 }
@@ -301,7 +306,11 @@ function visualWireCall(name,args) {
   }
   if (args.operationId !== undefined && !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(args.operationId)) invalidVisualInput();
   if (args.visualId !== undefined && !args.visualId.trim()) invalidVisualInput();
-  if (name === 'visuals_launch' && !/^[a-f0-9]{64}$/.test(args.expectedRevision)) invalidVisualInput();
+  if (['visuals_launch','visuals_discard'].includes(name) && !/^[a-f0-9]{64}$/.test(args.expectedRevision)) invalidVisualInput();
+  if (name === 'visuals_discard') {
+    if (!args.workspaceId.trim() || args.workspaceId.length>128) invalidVisualInput();
+    if (args.confirmed !== true) throw Object.assign(Error('Ask the user before discarding this draft.'),{code:'confirmation_required'});
+  }
   if (deviceTools.has(name) && args.instanceId !== undefined && !args.instanceId.trim()) invalidVisualInput();
   if (name === 'visuals_control') {
     const encoder = args.control.startsWith('E');
@@ -1379,7 +1388,7 @@ function createTerminalMCP({ send, createClient = createAIClient, allowHTTPOrigi
   function event(c, value) {
     if (value.type === 'collaboration') {
       const caps = value.assistantCapabilities;
-      const changed = !c.admitted || c.visual && ['scope','visuals','visualAuthoring','visualDevice','screenshots'].some(key=>c.caps?.[key] !== caps?.[key]);
+      const changed = !c.admitted || c.visual && ['scope','visuals','visualAuthoring','visualDevice','visualDiscard','screenshots'].some(key=>c.caps?.[key] !== caps?.[key]);
       c.admitted = true; c.appsSession = value.apps === 'vrch-apps-v1'; c.caps = caps;
       if (changed && (c.visual || toolCatalog === 'dynamic')) listChanged();
     }

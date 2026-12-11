@@ -30,7 +30,7 @@ async function device() {
     const leaseExpiresAt=channel==='recovery'?Date.now()+3600000:0;
     send(channel,resume ? {type:'ai_resumed',leaseExpiresAt} : {type:'ai_approved',credential:channel+'-key',requestId:channel+'-id',leaseExpiresAt});
     send(channel,{type:'collaboration',owner:'ai',epoch:7,assistantProtocol:'vrch-ai-assist-v1',
-      ...(channel==='visuals'?{assistantCapabilities:{visuals:true,scope:'library',visualAuthoring:true}}:channel==='apps'?{apps:'vrch-apps-v1',assistantCapabilities:{apps:true}}:{assistantCapabilities:{terminal:true}})});
+      ...(channel==='visuals'?{assistantCapabilities:{visuals:true,scope:'library',visualAuthoring:true,visualDiscard:true}}:channel==='apps'?{apps:'vrch-apps-v1',assistantCapabilities:{apps:true}}:{assistantCapabilities:{terminal:true}})});
   }
   server.on('connection',(ws,req)=>{
     const channel = {'/vrch-ws/visuals-terminal-assist':'visuals','/vrch-ws/apps-terminal-assist':'apps',
@@ -77,8 +77,8 @@ async function device() {
     });
   });
   return {origin:'http://127.0.0.1:'+server.address().port,frames,admit,
-    visualAvailability(visuals,scope='library',visualAuthoring=true,visualDevice=false){
-      send('visuals',{type:'collaboration',epoch:7,owner:'ai',assistantCapabilities:{visuals,scope,visualAuthoring,visualDevice,screenshots:visualDevice}});
+    visualAvailability(visuals,scope='library',visualAuthoring=true,visualDevice=false,visualDiscard=true){
+      send('visuals',{type:'collaboration',epoch:7,owner:'ai',assistantCapabilities:{visuals,scope,visualAuthoring,visualDevice,visualDiscard,screenshots:visualDevice}});
       if(visualDevice)send('visuals',{type:'screenshot_state',protocol:'vrch-screenshot-v2',canCapture:true,images:[]});
     },
     revoke(channel){grants.delete(channel);send(channel,{type:'error',code:'ai_removed'});},
@@ -114,6 +114,18 @@ test('bundled STDIO keeps Apps, Visuals and Recovery independent on the same hos
       if(channel==='visuals'){
         const deviceNames=['visuals_control','visuals_launch','visuals_screenshot','visuals_stop'];
         assert.deepEqual((await names()).filter(n=>n.startsWith('visuals_')).sort(),visualTools.map(t=>t.name).filter(n=>!deviceNames.includes(n)).sort());
+        const discardArgs={connectionRef:ref,workspaceId:randomUUID(),expectedRevision:'a'.repeat(64),confirmed:true};
+        d.visualAvailability(true,'library',true,false,false);
+        await until(async()=> !(await names()).includes('visuals_discard'));
+        assert((await call('visuals_discard',discardArgs)).isError);
+        assert(!d.frames.visuals.some(frame=>frame.name==='visuals_discard'));
+        d.visualAvailability(true,'library',true,false,true);
+        await until(async()=> (await names()).includes('visuals_discard'));
+        assert((await call('visuals_discard',{...discardArgs,confirmed:false})).isError);
+        assert(!d.frames.visuals.some(frame=>frame.name==='visuals_discard'));
+        assert(!(await call('visuals_discard',discardArgs)).isError);
+        const {connectionRef:ignoredRef,...wireArgs}=discardArgs;
+        assert.deepEqual(d.frames.visuals.find(frame=>frame.name==='visuals_discard').arguments,wireArgs);
         d.visualAvailability(true,'library',true,true);
         await until(async()=>{
           const discovered=await names();

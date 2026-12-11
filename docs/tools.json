@@ -1180,6 +1180,42 @@
       }
     },
     {
+      "name": "visuals_discard",
+      "description": "Discard the exact unsaved draft and reopen the last saved revision in the same workspace. Set confirmed:true only after the user explicitly agrees to discard this draft. Read visuals_state before retrying if the result is uncertain.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "string",
+            "description": "The current draftRevision from visuals_state."
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "The user explicitly approved discarding this draft."
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [
+          "workspaceId",
+          "expectedRevision",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "visuals_input_targets",
       "description": "Read preview and current physical visual targets, including the device instance required for control and stop.",
       "inputSchema": {

@@ -96,7 +96,7 @@ export async function createRemoteRouter({filename, credentialDirectory, encrypt
     db.prepare('UPDATE connections SET phase=?,code=?,capabilities=? WHERE id=?').run(phase,code,capabilities && JSON.stringify(capabilities),id);
     if (!row || !catalogListeners.size) return;
     const previous = row.capabilities && JSON.parse(row.capabilities);
-    if (row.phase !== phase || ['scope','visuals','visualAuthoring','visualDevice','screenshots'].some(key=>previous?.[key] !== capabilities?.[key]))
+    if (row.phase !== phase || ['scope','visuals','visualAuthoring','visualDevice','visualDiscard','screenshots'].some(key=>previous?.[key] !== capabilities?.[key]))
       for (const listener of catalogListeners) listener(row.owner);
   }
   const envelopes = (value, result = {}) => ({...result, content: result.content?.length ? result.content : content(value), structuredContent: value});

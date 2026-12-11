@@ -26,7 +26,7 @@ export function catalogEvents(auth) {
     if(message.method!=='tools/call'||typeof ref!=='string')return false;
     const state=reply.result.structuredContent, phase=state.phase, caps=state.capabilities;
     const stamp=state.resourceKind==='visual' && ['terminal_connect','terminal_events','ai_capabilities','terminal_disconnect'].includes(message.params?.name)
-      ? [phase,caps?.visuals,caps?.scope,caps?.visualAuthoring].join('/') : reads.get(ref) || true;
+      ? [phase,caps?.visuals,caps?.scope,caps?.visualAuthoring,caps?.visualDiscard].join('/') : reads.get(ref) || true;
     if(reads.get(ref)===stamp && message.params?.name!=='ai_capabilities')return false;
     reads.set(ref,stamp);if(reads.size>4096)reads.delete(reads.keys().next().value);
     response.writeHead(200,headers);

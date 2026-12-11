@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Discard an unsaved visual draft after the user confirms and reopen the saved version.
+
 - Launch and stop saved visuals, use their device controls, and capture the main screen and HDMI.
 
 ## 0.1.11
