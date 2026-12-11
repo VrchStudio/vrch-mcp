@@ -175,14 +175,16 @@ verification key, environment file and edge configuration. Validate on SG agains
 image on EA, recreate only the mcp container and compare grant and connection identity digests before and after.
 Roll back by recreating mcp with the previous image. Tag hosted-v0.1.2; its GitHub release keeps make_latest: false.
 
-## Hosted 0.1.3 upgrade
+## Hosted 0.1.4 upgrade
 
 My Visuals gains device playback, controls and screenshots and a confirmed
 `visuals_discard` operation. Discard uses the active workspace ID and confirmed
 draft revision and restores the saved revision. Existing installations expose
-the new features according to the device's advertised capabilities.
+the new features according to the device's advertised capabilities. The deployed
+candidate upgrades ws to 8.23.2 for GHSA-37g9-w4hg-h9qr. The 0.1.3 tag was
+retained for source history and its image was not deployed.
 
 Upgrade only the MCP image. Preserve the existing OAuth issuer, state,
 recovery key, edge configuration and connection references. Build once from
-`hosted-v0.1.3` on main and validate that image on SG before EA promotion.
+`hosted-v0.1.4` on main and validate that image on SG before EA promotion.
 The GitHub release keeps `make_latest: false`.
