@@ -1,4 +1,4 @@
-import {visualGuidance} from './visual-tools.mjs';
+import {allowsVisual, visualGuidance, visualWireCall} from './visual-tools.mjs';
 import { deviceChannel, deviceRelayPath, DeviceVisualRequests } from './device-visuals.mjs';
 // Run with Node >=22.4. Resume credentials stay in a private local file, never stdout or a URL.
 import { inflateSync } from 'node:zlib';
@@ -709,7 +709,7 @@ export function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSo
       socket.send(JSON.stringify({type:'private_cancel',operationId,epoch:state.epoch,resumeAI}));
     });
   }
-  const imageNegotiation = visual ? {} : {fileControl:'vrch-file-v2', ...(screenshots.enabled ? { screenshots: SCREENSHOT_PROTOCOL, imageInput: true } : {})};
+  const imageNegotiation = {...(visual ? {} : {fileControl:'vrch-file-v2'}), ...(screenshots.enabled ? { screenshots: SCREENSHOT_PROTOCOL, imageInput: true } : {})};
   function end(code, forget = true) { if (stopped) return; stopped = true; clearTimeout(timer); if (credential) { try { if (forget) saved.remove(requestId); else persist(); } catch { emit({ type: 'resume_storage_error' }); } } credential = ''; invite = ''; upload.fail(fileError(code, 'AI access ended; incomplete file bytes are retained.'), { notify: false }); screenshots.interrupt(code, true); apps.interrupt(); visualRequests.interrupt(); interruptReports(); void fileV2.cancel().catch(() => {}); socket?.close(); emit({ type: 'ended', code }); }
   function connect() {
     if (stopped || (credential && !(purpose !== 'terminal' && expires === 0) && Date.now() >= expires)) { if (!stopped) end('lease_expired'); return; }
@@ -720,7 +720,7 @@ export function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSo
     ws.addEventListener('message', event => {
       if (ws !== socket || stopped) return;
       if (typeof event.data !== 'string') {
-        if (visual) return;
+        if (visual) { screenshots.binary(event.data); return; }
         if (!header && sharedFileV2.isFileFrame(event.data)) {fileV2.core.handle(event.data); return;}
         if (!header && screenshots.binary(event.data)) return;
         const bytes = new Uint8Array(event.data), h = header; header = null;
@@ -733,6 +733,7 @@ export function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSo
       let eventData;
       try { eventData = JSON.parse(event.data); } catch { end('invalid_control'); return; }
       if (visual) {
+        if (screenshots.handle(eventData)) return;
         if (eventData.type === 'visual_result') {visualRequests.handle(eventData);return;}
         if (!['ai_pending','ai_approved','ai_resumed','collaboration','error','ai_report_result'].includes(eventData.type)) return;
         if (eventData.type === 'collaboration' && (!credential || typeof eventData.assistantCapabilities?.visuals !== 'boolean')) {end('context_mismatch');return;}
@@ -819,7 +820,16 @@ export function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSo
   connect();
   if (visual) return {
     report, capabilities: () => state?.assistantCapabilities || null,
-    visualRequest: (name,args) => visualRequests.request(socket,state,name,args),
+    visualRequest: async (name,args) => {
+      if (name !== 'visuals_screenshot') return visualRequests.request(socket,state,name,args);
+      if (!allowsVisual(name,state?.assistantCapabilities)) throw fileError('unsupported_capability','Device screenshots are unavailable for this Visuals connection.');
+      visualWireCall(name,args);
+      const batch = await screenshots.take(args);
+      const value = {batchId:batch[0].metadata.batchId, images:batch.map(image=>image.metadata)};
+      return {structuredContent:value,content:[{type:'text',text:JSON.stringify(value)},...batch.map(image=>({
+        type:'image',mimeType:'image/png',data:image.data.toString('base64')
+      }))]};
+    },
     sharedScreenshots: () => [], screenshotBatches: () => [],
     close: () => end('client_closed',false), forget: () => end('client_forgotten')
   };

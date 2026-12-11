@@ -15,6 +15,7 @@ import {createRegisteredTargetResolver} from '../remote/targets.mjs';
 import {visualTools, visualWireCall} from '../src/visual-tools.mjs';
 import {deviceChannel} from '../src/device-visuals.mjs';
 import {until} from './helpers/relay.mjs';
+import {rgbPNG} from './helpers/png.mjs';
 
 const deviceId = 'dvc_'+'c'.repeat(32);
 const good = value => ({content:[{type:'text',text:JSON.stringify(value)}],structuredContent:value});
@@ -22,14 +23,14 @@ const good = value => ({content:[{type:'text',text:JSON.stringify(value)}],struc
 async function device() {
   const server = new WebSocketServer({host:'127.0.0.1',port:0});
   await new Promise(resolve => server.once('listening',resolve));
-  const peers = {}, frames = {apps:[],visuals:[],recovery:[]}, grants = new Set();
+  const peers = {}, frames = {apps:[],visuals:[],recovery:[]}, grants = new Set(), images = new Map();
   const send = (channel, data) => peers[channel].send(JSON.stringify(data));
   function admit(channel,resume=false) {
     grants.add(channel);
     const leaseExpiresAt=channel==='recovery'?Date.now()+3600000:0;
     send(channel,resume ? {type:'ai_resumed',leaseExpiresAt} : {type:'ai_approved',credential:channel+'-key',requestId:channel+'-id',leaseExpiresAt});
     send(channel,{type:'collaboration',owner:'ai',epoch:7,assistantProtocol:'vrch-ai-assist-v1',
-      ...(channel==='visuals'?{assistantCapabilities:{visuals:true,scope:'library',visualAuthoring:true}}:channel==='apps'?{apps:'vrch-apps-v1',assistantCapabilities:{apps:true}}:{assistantCapabilities:{terminal:true}})});
+      ...(channel==='visuals'?{assistantCapabilities:{visuals:true,scope:'library',visualAuthoring:true,visualDiscard:true}}:channel==='apps'?{apps:'vrch-apps-v1',assistantCapabilities:{apps:true}}:{assistantCapabilities:{terminal:true}})});
   }
   server.on('connection',(ws,req)=>{
     const channel = {'/vrch-ws/visuals-terminal-assist':'visuals','/vrch-ws/apps-terminal-assist':'apps',
@@ -48,6 +49,27 @@ async function device() {
         if(frame.name==='apps_observe')result.content.push({type:'image',mimeType:'image/png',data:'aW1hZ2U='});
         send(channel,{type:'visual_result',id:frame.id,result});
       }
+      if(frame.type==='screenshot_take'){
+        assert.equal(channel,'visuals');assert.equal(frame.screen,'all');
+        const batchId='c'.repeat(32);
+        const metadata=['DSI-1','HDMI-A-1'].map((display,displayIndex)=>{
+          const id=String(displayIndex+1).repeat(32), data=rgbPNG(12+displayIndex,7);
+          const value={id,batchId,displayIndex,displayCount:2,display,primary:displayIndex===0,operationId:frame.operationId,
+            width:12+displayIndex,height:7,source:'ai',mimeType:'image/png',size:data.length,sha256:createHash('sha256').update(data).digest('hex')};
+          images.set(id,{data,value});
+          return value;
+        });
+        send(channel,{type:'screenshot_result',operationId:frame.operationId,batchId,imageIds:metadata.map(image=>image.id)});
+        send(channel,{type:'screenshot_state',protocol:'vrch-screenshot-v2',canCapture:true,images:metadata});
+      }
+      if(frame.type==='screenshot_get'){
+        const {data,value}=images.get(frame.id);
+        send(channel,{type:'screenshot_image',...value});
+        const packet=Buffer.alloc(28+data.length);
+        packet.write('VRCHSS1\0');Buffer.from(frame.id,'hex').copy(packet,8);data.copy(packet,28);
+        ws.send(packet);
+        send(channel,{type:'screenshot_complete',id:frame.id});
+      }
       if(frame.type==='apps_request'){
         assert.equal(channel,'apps');
         send(channel,{type:'apps_result',operationId:frame.operationId,action:frame.action,status:'succeeded',result:{resourceKind:'app'}});
@@ -55,7 +77,10 @@ async function device() {
     });
   });
   return {origin:'http://127.0.0.1:'+server.address().port,frames,admit,
-    visualAvailability(visuals,scope='library',visualAuthoring=true){send('visuals',{type:'collaboration',epoch:7,owner:'ai',assistantCapabilities:{visuals,scope,visualAuthoring}});},
+    visualAvailability(visuals,scope='library',visualAuthoring=true,visualDevice=false,visualDiscard=true){
+      send('visuals',{type:'collaboration',epoch:7,owner:'ai',assistantCapabilities:{visuals,scope,visualAuthoring,visualDevice,visualDiscard,screenshots:visualDevice}});
+      if(visualDevice)send('visuals',{type:'screenshot_state',protocol:'vrch-screenshot-v2',canCapture:true,images:[]});
+    },
     revoke(channel){grants.delete(channel);send(channel,{type:'error',code:'ai_removed'});},
     close(){for(const ws of server.clients)ws.terminate();return new Promise(resolve=>server.close(resolve));}};
 }
@@ -87,7 +112,32 @@ test('bundled STDIO keeps Apps, Visuals and Recovery independent on the same hos
       if(channel==='visuals')assert(!(await names()).some(n=>n.startsWith('visuals_') || n.startsWith('apps_')));
       d.admit(channel);await untilReady(call,ref);
       if(channel==='visuals'){
-        assert.deepEqual((await names()).filter(n=>n.startsWith('visuals_')).sort(),visualTools.map(t=>t.name).sort());
+        const deviceNames=['visuals_control','visuals_launch','visuals_screenshot','visuals_stop'];
+        assert.deepEqual((await names()).filter(n=>n.startsWith('visuals_')).sort(),visualTools.map(t=>t.name).filter(n=>!deviceNames.includes(n)).sort());
+        const discardArgs={connectionRef:ref,workspaceId:randomUUID(),expectedRevision:'a'.repeat(64),confirmed:true};
+        d.visualAvailability(true,'library',true,false,false);
+        await until(async()=> !(await names()).includes('visuals_discard'));
+        assert((await call('visuals_discard',discardArgs)).isError);
+        assert(!d.frames.visuals.some(frame=>frame.name==='visuals_discard'));
+        d.visualAvailability(true,'library',true,false,true);
+        await until(async()=> (await names()).includes('visuals_discard'));
+        assert((await call('visuals_discard',{...discardArgs,confirmed:false})).isError);
+        assert(!d.frames.visuals.some(frame=>frame.name==='visuals_discard'));
+        assert(!(await call('visuals_discard',discardArgs)).isError);
+        const {connectionRef:ignoredRef,...wireArgs}=discardArgs;
+        assert.deepEqual(d.frames.visuals.find(frame=>frame.name==='visuals_discard').arguments,wireArgs);
+        d.visualAvailability(true,'library',true,true);
+        await until(async()=>{
+          const discovered=await names();
+          return deviceNames.every(name=>discovered.includes(name));
+        });
+        const shot=await call('visuals_screenshot',{connectionRef:ref,screen:'all'});
+        assert.deepEqual(shot.structuredContent.images.map(image=>image.display),['DSI-1','HDMI-A-1']);
+        assert.equal(shot.content.filter(x=>x.type==='image').length,2);
+        const control=await call('visuals_control',{connectionRef:ref,visualId:'local.fixture',instanceId:'native',control:'E1',action:'rotate',delta:3});
+        assert(!control.isError);
+        const wire=d.frames.visuals.find(frame=>frame.name==='visuals_control');
+        assert.deepEqual(wire.arguments,{appId:'local.fixture',instanceId:'native',control:'E1',action:'rotate',delta:3});
         assert(!(await names()).includes('apps_state'));
         d.visualAvailability(true,'library',false);await untilReady(call,ref);
         assert(!(await names()).includes('visuals_import'));
@@ -127,7 +177,7 @@ test('bundled STDIO keeps Apps, Visuals and Recovery independent on the same hos
     assert(!(await names()).includes('visuals_state'));
     assert.equal(JSON.parse((await call('apps_state',{connectionRef:host})).content[0].text).resourceKind,'app');
     const resume=await call('terminal_connect',{url:d.origin+'/visuals/ai',resume:true});assert.match(resume.content[0].text,/No saved AI session/);
-    assert(d.frames.visuals.every(f=>['ai_join','ai_resume','visual_call'].includes(f.type)));
+    assert(d.frames.visuals.every(f=>['ai_join','ai_resume','visual_call','screenshot_take','screenshot_get','screenshot_ack'].includes(f.type)));
     // A fresh process can join Recovery first. Its bare host ref remains reserved even after disconnect.
     await client.close();await start();
     await call('terminal_connect',{url:d.origin+'/recovery/ai',resume:true});
@@ -272,6 +322,12 @@ test('A hosted client can cache schemas before pairing and use only its approved
     await until(async()=> (await call('ai_capabilities')).structuredContent.phase==='ready');
     assert.equal((await call('visuals_list')).structuredContent.phase,'succeeded');
     assert.equal((await call('apps_state')).structuredContent.code,'unsupported_capability');
+    assert.equal((await call('visuals_screenshot',{screen:'all'})).structuredContent.code,'unsupported_capability');
+    d.visualAvailability(true,'library',true,true);
+    await until(async()=> (await call('ai_capabilities')).structuredContent.capabilities?.screenshots === true);
+    const capture=await call('visuals_screenshot',{screen:'all'});
+    assert.equal(capture.structuredContent.phase,'succeeded');
+    assert.equal(capture.content.filter(block=>block.type==='image').length,2);
     const other={issuer:url.origin,principal:'other',oauthClientId:'sdk'};
     assert.deepEqual((await router.handle(other,{id:9,method:'tools/list'})).result.tools,discovered.tools);
     const foreign=await router.handle(other,{method:'tools/call',params:{name:'visuals_list',arguments:ref}});

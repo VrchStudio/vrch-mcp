@@ -174,3 +174,15 @@ Image upgrade only, built once from the hosted-v0.1.2 commit on main. Keep issue
 verification key, environment file and edge configuration. Validate on SG against a copy of its state, load the same
 image on EA, recreate only the mcp container and compare grant and connection identity digests before and after.
 Roll back by recreating mcp with the previous image. Tag hosted-v0.1.2; its GitHub release keeps make_latest: false.
+
+## Hosted 0.1.3 upgrade
+
+My Visuals gains device playback, controls and screenshots and a confirmed
+`visuals_discard` operation. Discard uses the active workspace ID and confirmed
+draft revision and restores the saved revision. Existing installations expose
+the new features according to the device's advertised capabilities.
+
+Upgrade only the MCP image. Preserve the existing OAuth issuer, state,
+recovery key, edge configuration and connection references. Build once from
+`hosted-v0.1.3` on main and validate that image on SG before EA promotion.
+The GitHub release keeps `make_latest: false`.

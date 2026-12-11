@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Discard an unsaved visual draft after the user confirms and reopen the saved version.
+
+- Launch and stop saved visuals, use their device controls, and capture the main screen and HDMI.
+
+## Hosted 0.1.3 - 2026-12-11
+
+- Discard an unsaved visual draft with the user’s confirmation, restoring its last saved version.
+- Launch and stop saved visuals, operate their controls, and capture the device displays.
+
 ## 0.1.11
 
 - Invite AI once to the device’s My Visuals library and switch works within that session.

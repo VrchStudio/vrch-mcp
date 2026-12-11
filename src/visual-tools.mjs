@@ -12,7 +12,7 @@ const tool = (name,description,properties,required=[],readOnly=false) => ({
 });
 export const visualTools = [
   tool('list','List visuals in the connected device library. Use visualId to open a listed visual.',{cursor:{type:['integer','string','null']}},[],true),
-  tool('state','Read the active visual workspace, saved and draft revisions, and preview binding.',{visualId},[],true),
+  tool('state','Read the active visual workspace, its saved/draft revisions, and the real device playback and output state when approved.',{visualId},[],true),
   tool('open','Open a visual from the connected device library.',
     {visualId,expectedRevision:{type:['string','null']},operationId:op},['visualId','operationId']),
   tool('create','Create a named .visual in the approved library and open it for editing.',
@@ -25,16 +25,33 @@ export const visualTools = [
   tool('observe','Observe the bound visual preview. Read visuals_state or visuals_input_targets for its current binding.',
     {...binding,maxSide:{type:'integer',minimum:1,maximum:1024}},Object.keys(binding),true),
   tool('save','Save the exact visual draft revision to the device library.',edit,['workspaceId','expectedRevision','operationId']),
-  tool('input_targets','Read the active visual preview binding.',{},[],true),
+  tool('discard','Discard the exact unsaved draft and reopen the last saved revision in the same workspace. Set confirmed:true only after the user explicitly agrees to discard this draft. Read visuals_state before retrying if the result is uncertain.',
+    {workspaceId,expectedRevision:{...expectedRevision,description:'The current draftRevision from visuals_state.'},
+      confirmed:{type:'boolean',description:'The user explicitly approved discarding this draft.'}},
+    ['workspaceId','expectedRevision','confirmed']),
+  tool('input_targets','Read preview and current physical visual targets, including the device instance required for control and stop.',{},[],true),
+  tool('launch','Start exactly the saved revision of a library visual on the device. Read visuals_state until the target reports running.',
+    {visualId,expectedRevision},['visualId','expectedRevision']),
+  tool('stop','Stop the specified running visual instance. Read visuals_state to confirm it has stopped.',
+    {visualId,instanceId:str},['visualId','instanceId']),
+  tool('control','Operate the current physical visual. E1–E4: rotate, click or long. K1/K3: click or long. K2/K4/S1: click. Parameter trials change the running picture. Use visuals_write_text and visuals_save to keep a trial.',
+    {visualId,instanceId:str,control:{type:'string',enum:['E1','E2','E3','E4','K1','K2','K3','K4','S1']},
+      action:{type:'string',enum:['rotate','click','long']},delta:{type:'integer',minimum:-32,maximum:32}},['visualId','instanceId','control','action']),
+  tool('screenshot','Capture the actual foreground My Visuals displays as one batch, subject to Multi-screen and system privacy.',
+    {screen:{type:'string',description:'Optional: primary, all, hdmi, or an HDMI connector such as HDMI-A-1.'}},[],true),
   tool('import','Import .visual package bytes into the approved library. Send at most 128 KiB per call as standard base64. For a larger package send sequential chunks with the same filename, operationId, total size and full-file SHA-256. Use the returned nextOffset. Retrying the same chunk uses its original offset and bytes.',
     {name:{type:'string',pattern:'^[^/\\\\]+\\.visual$'},dataBase64:{type:'string',minLength:4,maxLength:Math.ceil(chunkLimit/3)*4},operationId:op,
       offset:{type:'integer',minimum:0},size:{type:'integer',minimum:1,maximum:visualPackageLimit},sha256:{type:'string',pattern:'^[a-f0-9]{64}$'}},['name','dataBase64','operationId'])
 ];
 export const visualToolNames = new Set(visualTools.map(t=>t.name));
 export const visualSessionTools = new Set(['terminal_connect','terminal_events','terminal_disconnect','ai_capabilities','ai_report']);
-export const visualGuidance = 'For a My Visuals invitation, read ai_capabilities and visuals_state. Use visuals_list, visuals_open, visuals_create or visuals_import. Edit the active .visual with visuals_read_text and visuals_write_text, apply visuals_preview, inspect visuals_observe, and use visuals_save to save the draft.';
+export const visualGuidance = 'For a My Visuals invitation, read ai_capabilities and visuals_state. Use visuals_list, visuals_open, visuals_create or visuals_import. Edit with visuals_read_text and visuals_write_text, apply visuals_preview, inspect visuals_observe, and use visuals_save. After the user explicitly confirms discarding a draft, call visuals_discard with its current draftRevision. With device access, use visuals_launch, visuals_control, visuals_screenshot and visuals_stop. Read visuals_state or visuals_input_targets to confirm the real target and output.';
+const deviceTools = new Set(['visuals_launch','visuals_stop','visuals_control','visuals_screenshot']);
 export function allowsVisual(name,capabilities) {
   return capabilities?.visuals === true && capabilities.scope === 'library' && visualToolNames.has(name) &&
+    (!deviceTools.has(name) || capabilities.visualDevice === true) &&
+    (name !== 'visuals_discard' || capabilities.visualDiscard === true) &&
+    (name !== 'visuals_screenshot' || capabilities.screenshots === true) &&
     (!['visuals_create','visuals_import'].includes(name) || capabilities.visualAuthoring === true);
 }
 const legacyVisualMethods = {
@@ -50,10 +67,23 @@ export function visualWireCall(name,args) {
   if (Object.keys(args).some(k=>!Object.hasOwn(properties,k)) || required.some(k=>!Object.hasOwn(args,k))) invalidVisualInput();
   for (const [key,value] of Object.entries(args)) {
     const type = value === null ? 'null' : Number.isSafeInteger(value) ? 'integer' : typeof value;
-    if (![properties[key].type].flat().includes(type)) invalidVisualInput();
+    if (![properties[key].type].flat().includes(type) || properties[key].enum && !properties[key].enum.includes(value)) invalidVisualInput();
   }
   if (args.operationId !== undefined && !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(args.operationId)) invalidVisualInput();
   if (args.visualId !== undefined && !args.visualId.trim()) invalidVisualInput();
+  if (['visuals_launch','visuals_discard'].includes(name) && !/^[a-f0-9]{64}$/.test(args.expectedRevision)) invalidVisualInput();
+  if (name === 'visuals_discard') {
+    if (!args.workspaceId.trim() || args.workspaceId.length>128) invalidVisualInput();
+    if (args.confirmed !== true) throw Object.assign(Error('Ask the user before discarding this draft.'),{code:'confirmation_required'});
+  }
+  if (deviceTools.has(name) && args.instanceId !== undefined && !args.instanceId.trim()) invalidVisualInput();
+  if (name === 'visuals_control') {
+    const encoder = args.control.startsWith('E');
+    if (args.action === 'rotate'
+      ? !encoder || !Number.isSafeInteger(args.delta) || !args.delta || Math.abs(args.delta) > 32
+      : args.delta !== undefined || args.action === 'long' && !encoder && !['K1','K3'].includes(args.control)) invalidVisualInput();
+  }
+  if (name === 'visuals_screenshot' && args.screen !== undefined && !/^(all|primary|hdmi|HDMI-[A-Za-z0-9-]{1,32})$/.test(args.screen)) invalidVisualInput();
   if (name === 'visuals_create' && (!args.name.trim() || [...args.name.trim()].length > 80)) invalidVisualInput();
   if (name === 'visuals_import') {
     if (!/^[^/\\\x00-\x1f\x7f]+\.visual$/.test(args.name) || Buffer.byteLength(args.name)>255 || !args.dataBase64.length ||
