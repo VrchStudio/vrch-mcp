@@ -6,10 +6,11 @@
 
 - Launch and stop saved visuals, use their device controls, and capture the main screen and HDMI.
 
-## Hosted 0.1.3 - 2026-12-11
+## Hosted 0.1.4 - 2026-12-11
 
 - Discard an unsaved visual draft with the user’s confirmation, restoring its last saved version.
 - Launch and stop saved visuals, operate their controls, and capture the device displays.
+- Update the hosted WebSocket dependency to fix a memory exhaustion vulnerability.
 
 ## 0.1.11
 
