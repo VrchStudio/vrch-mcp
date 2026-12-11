@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.12
 
 - Tap supported controls on built-in device pages after the owner grants Recovery control.
 
