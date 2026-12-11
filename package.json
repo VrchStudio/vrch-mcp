@@ -1,6 +1,6 @@
 {
   "name": "@vrchstudio/vrch-mcp",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "Local MCP tools for invited VRCH device and My Apps collaboration",
   "type": "module",
   "license": "MIT",

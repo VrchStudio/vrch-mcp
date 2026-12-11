@@ -31,6 +31,7 @@ for (const entry of ['bin/vrch-mcp.mjs','dist/vrch-mcp.mjs']) test(`official MCP
     assert.match(joinResult.content[0].text,/terminal_events\(\{\}\)/);
     await until(()=>device.frames.some(frame=>frame.type==='ai_join'));
     assert.equal(device.frames[0].path, '/vrch-ws/apps-terminal-assist');
+    const pageControl = {page:'recovery',control:'logTab',operationId:'0123456789abcdef0123456789abcdef'};
     const blocked = await call('apps_list');
     assert.equal(blocked.isError,true); assert.match(blocked.content[0].text,/approval_required/);
     assert(!device.frames.some(frame=>frame.type==='apps_request'));
@@ -56,6 +57,14 @@ for (const entry of ['bin/vrch-mcp.mjs','dist/vrch-mcp.mjs']) test(`official MCP
     assert.equal(required.isError,true);
     const {manifestDigest,requestedCapabilities}=JSON.parse(required.content[0].text);
     assert.deepEqual(requestedCapabilities,['websocket:7:json']);assert.equal(manifestDigest,'a'.repeat(64));
+    assert.equal((await call('recovery_page_tap',pageControl)).isError,true);
+    assert.ok(!device.frames.some(frame=>frame.action==='page_tap'));
+    device.update({assistantCapabilities:{apps:true,appLifecycle:true,pageTap:true,hostMenus:['menu','device']}});
+    await call('terminal_events',{waitSeconds:1});
+    assert.equal((await call('recovery_page_tap',pageControl)).isError,undefined);
+    const tap=device.frames.find(frame=>frame.action==='page_tap');
+    assert.deepEqual(tap.args,{page:'recovery',control:'logTab'});
+    assert.equal(tap.operationId,pageControl.operationId);
     const denied=await call('apps_launch',{appId:'fixture-app',expectedPackageDigest:'fixture-digest',allow:false,manifestDigest,requestedCapabilities});assert.equal(denied.isError,true);
     const approved=await call('apps_launch',{appId:'fixture-app',expectedPackageDigest:'fixture-digest',allow:true,manifestDigest,requestedCapabilities});assert.equal(approved.isError,undefined);
     assert.deepEqual(device.frames.filter(f=>f.action==='launch').at(-1).args,{appId:'fixture-app',expectedPackageDigest:'fixture-digest',allow:true,manifestDigest,requestedCapabilities});

@@ -1,5 +1,11 @@
 # Current local MCP verification
 
+## Recovery page controls in 0.1.12
+
+On a device with the updated Recovery runtime, an existing three-permission grant reported `pageTap: false` and refused page input. A new owner approval that listed built-in controls reported `pageTap: true`. The Recovery client opened Recovery from Launcher, selected Setup, Log and Recover, and captured the primary display after the page changes.
+
+Use `apps_state.pageControls` to discover registered controls. Send a stable operation ID with `recovery_page_tap` and reuse that ID when retrying the same action. Authorization, pairing, password entry and reset confirmations remain owner-operated.
+
 2026-10-23 independent check of public release **0.1.3**, source
 `3333498d5208d1b09fd97698cf1caba7e024056f`. This is a local STDIO server;
 hosted `mcp.vrch.ai`, remote authentication and cloud file staging remain phase two.

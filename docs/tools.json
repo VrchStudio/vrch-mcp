@@ -1,5 +1,5 @@
 {
-  "version": "0.1.11",
+  "version": "0.1.12",
   "tools": [
     {
       "name": "apps_list",
@@ -537,6 +537,40 @@
           "generation",
           "surface",
           "event"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "recovery_page_tap",
+      "description": "Tap a named ordinary control on the foreground built-in device page. Read apps_state.pageControls for valid page and control pairs. Use only when ai_capabilities.pageTap is true. Supply the same operationId to retry the same request.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "control": {
+            "type": "string"
+          },
+          "operationId": {
+            "type": "string"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [
+          "page",
+          "control",
+          "operationId"
         ],
         "additionalProperties": false
       },
