@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Launch and stop saved visuals, use their device controls, and capture the main screen and HDMI.
+
 ## 0.1.11
 
 - Invite AI once to the device’s My Visuals library and switch works within that session.

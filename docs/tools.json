@@ -897,7 +897,7 @@
     },
     {
       "name": "visuals_state",
-      "description": "Read the active visual workspace, saved and draft revisions, and preview binding.",
+      "description": "Read the active visual workspace, its saved/draft revisions, and the real device playback and output state when approved.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1181,10 +1181,157 @@
     },
     {
       "name": "visuals_input_targets",
-      "description": "Read the active visual preview binding.",
+      "description": "Read preview and current physical visual targets, including the device instance required for control and stop.",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_launch",
+      "description": "Start exactly the saved revision of a library visual on the device. Read visuals_state until the target reports running.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visualId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedRevision": {
+            "type": "string"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [
+          "visualId",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_stop",
+      "description": "Stop the specified running visual instance. Read visuals_state to confirm it has stopped.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visualId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "instanceId": {
+            "type": "string"
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [
+          "visualId",
+          "instanceId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_control",
+      "description": "Operate the current physical visual. E1–E4: rotate, click or long. K1/K3: click or long. K2/K4/S1: click. Parameter trials change the running picture. Use visuals_write_text and visuals_save to keep a trial.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visualId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "instanceId": {
+            "type": "string"
+          },
+          "control": {
+            "type": "string",
+            "enum": [
+              "E1",
+              "E2",
+              "E3",
+              "E4",
+              "K1",
+              "K2",
+              "K3",
+              "K4",
+              "S1"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "rotate",
+              "click",
+              "long"
+            ]
+          },
+          "delta": {
+            "type": "integer",
+            "minimum": -32,
+            "maximum": 32
+          },
+          "connectionRef": {
+            "type": "string",
+            "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
+          }
+        },
+        "required": [
+          "visualId",
+          "instanceId",
+          "control",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "visuals_screenshot",
+      "description": "Capture the actual foreground My Visuals displays as one batch, subject to Multi-screen and system privacy.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "screen": {
+            "type": "string",
+            "description": "Optional: primary, all, hdmi, or an HDMI connector such as HDMI-A-1."
+          },
           "connectionRef": {
             "type": "string",
             "description": "The connectionRef returned by terminal_connect. Required when several device channels are connected."
