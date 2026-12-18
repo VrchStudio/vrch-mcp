@@ -138,6 +138,13 @@ test('bundled STDIO keeps Apps, Visuals and Recovery independent on the same hos
         assert(!control.isError);
         const wire=d.frames.visuals.find(frame=>frame.name==='visuals_control');
         assert.deepEqual(wire.arguments,{appId:'local.fixture',instanceId:'native',control:'E1',action:'rotate',delta:3});
+        const screen={connectionRef:ref,visualId:'local.fixture',instanceId:'native',control:'screen',action:'pointer'};
+        for(const event of [{type:'swipe',direction:'up'},{type:'pointer',events:[
+          {type:'pointerdown',x:.5,y:.7},{type:'pointermove',x:.5,y:.3,atMs:80},{type:'pointercancel',x:.5,y:.3,atMs:100}]}]){
+          assert(!(await call('visuals_control',{...screen,event})).isError);
+          assert.deepEqual(d.frames.visuals.filter(frame=>frame.name==='visuals_control').at(-1).arguments.event,event);
+        }
+        assert((await call('visuals_control',{...screen,control:'K1',event:{type:'tap',x:.5,y:.5}})).isError);
         assert(!(await names()).includes('apps_state'));
         d.visualAvailability(true,'library',false);await untilReady(call,ref);
         assert(!(await names()).includes('visuals_import'));

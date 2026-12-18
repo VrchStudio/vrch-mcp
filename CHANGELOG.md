@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Test touch gestures and timed pointer sequences on My Visuals and My Apps.
+
 ## 0.1.12
 
 - Tap supported controls on built-in device pages after the owner grants Recovery control.

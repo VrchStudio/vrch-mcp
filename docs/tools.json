@@ -593,7 +593,7 @@
               "preview",
               "device"
             ],
-            "description": "Default device; preview supports guide_start only."
+            "description": "Default device. Preview also supports pointer gestures, click and guide_start."
           },
           "instanceId": {
             "type": "string"
@@ -603,7 +603,7 @@
           },
           "event": {
             "type": "object",
-            "description": "type: guide_start/click/drag/scroll/text/key. guide_start has no coordinates and only presses the current first-open Guide Start. Pointer x,y and drag toX,toY: 0..1. Scroll deltaX,deltaY: -2000..2000. Text: ASCII, max2048. Key: Enter/Tab/Backspace/Delete/arrows/Home/End/Escape or one ASCII character; ctrlKey/altKey/shiftKey/metaKey booleans."
+            "description": "Use type tap/long_press with x,y, drag with x,y,toX,toY, swipe with direction up/down/left/right (optional x,y,distance), or pointer with events [{type,x,y,pointerId,atMs}]. Coordinates 0..1. Timings in ms (durationMs or cumulative atMs up to 2000). Complete each pointerdown with pointerup or pointercancel, optional pointermove, max 128 samples, 10 contacts. Optional pointerType touch/mouse/pen. Verify the result from state or a screenshot. For device drag set pointerType to use the SDK instead of mouse. Other types: guide_start/click/scroll/text/key. guide_start has no coordinates and only presses the current first-open Guide Start. Pointer x,y and drag toX,toY: 0..1. Scroll deltaX,deltaY: -2000..2000. Text: ASCII, max2048. Key: Enter/Tab/Backspace/Delete/arrows/Home/End/Escape or one ASCII character; ctrlKey/altKey/shiftKey/metaKey booleans."
           },
           "connectionRef": {
             "type": "string",
@@ -1334,7 +1334,7 @@
     },
     {
       "name": "visuals_control",
-      "description": "Operate the current physical visual. E1–E4: rotate, click or long. K1/K3: click or long. K2/K4/S1: click. Parameter trials change the running picture. Use visuals_write_text and visuals_save to keep a trial.",
+      "description": "Operate the current physical visual. E1–E4: rotate, click or long. K1/K3: click or long. K2/K4/S1: click. For canvas gestures use control screen, action pointer, and event. Parameter trials change the running picture. Use visuals_write_text and visuals_save to keep a trial.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1356,7 +1356,8 @@
               "K2",
               "K3",
               "K4",
-              "S1"
+              "S1",
+              "screen"
             ]
           },
           "action": {
@@ -1364,8 +1365,13 @@
             "enum": [
               "rotate",
               "click",
-              "long"
+              "long",
+              "pointer"
             ]
+          },
+          "event": {
+            "type": "object",
+            "description": "Use type tap/long_press with x,y, drag with x,y,toX,toY, swipe with direction up/down/left/right (optional x,y,distance), or pointer with events [{type,x,y,pointerId,atMs}]. Coordinates 0..1. Timings in ms (durationMs or cumulative atMs up to 2000). Complete each pointerdown with pointerup or pointercancel, optional pointermove, max 128 samples, 10 contacts. Optional pointerType touch/mouse/pen. Verify the result from state or a screenshot."
           },
           "delta": {
             "type": "integer",

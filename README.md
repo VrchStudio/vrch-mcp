@@ -193,3 +193,28 @@ for passwords, tokens or other secrets. General shell commands cannot reliably
 be classified as credential prompts in advance.
 
 App launch capability requests return `manifestDigest` and `requestedCapabilities`. An AI with the approved Apps Launch/Exit scope can retry `apps_launch` with those exact values and `allow: true` within its authorized task. The device rechecks the saved package and current control before granting. Browser/OS permissions and the initial Allow AI remain human actions. Device support arrives through normal Components / Runtime updates; older devices continue to reject the grant.
+
+## Testing touch and pen input
+
+Use `apps_interface_input` on the selected instance and generation, or
+`visuals_control` on the playing visual and instance with `control: "screen"`
+and `action: "pointer"`. Both accept the same `event`, for example
+`{"type":"swipe","direction":"up"}`. A swipe starts a quarter screen from the
+opposite edge and moves half a screen. Use `tap`, `long_press` or `drag` with
+normalized x/y, optional durationMs and, for drag, toX/toY. Set pointerType
+to touch, pen or mouse. A device App drag without pointerType retains mouse input.
+
+For custom gestures, send a complete sequence in a single call. Up to ten
+contacts share a timeline of up to 128 samples and 2000 ms. Each contact
+ends with pointerup or pointercancel. For example, test a cancelled drag with
+
+```json
+{"type":"pointer","events":[
+  {"type":"pointerdown","pointerId":1,"x":0.5,"y":0.8},
+  {"type":"pointermove","pointerId":1,"x":0.5,"y":0.3,"atMs":150},
+  {"type":"pointercancel","pointerId":1,"x":0.5,"y":0.3,"atMs":180}
+]}
+```
+
+These events go to the App or visual canvas only. Inspect the resulting App
+state or picture. After a Playlist swipe read visuals_state for the new visualId.

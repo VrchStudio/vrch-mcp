@@ -34,9 +34,9 @@ export const visualTools = [
     {visualId,expectedRevision},['visualId','expectedRevision']),
   tool('stop','Stop the specified running visual instance. Read visuals_state to confirm it has stopped.',
     {visualId,instanceId:str},['visualId','instanceId']),
-  tool('control','Operate the current physical visual. E1–E4: rotate, click or long. K1/K3: click or long. K2/K4/S1: click. Parameter trials change the running picture. Use visuals_write_text and visuals_save to keep a trial.',
-    {visualId,instanceId:str,control:{type:'string',enum:['E1','E2','E3','E4','K1','K2','K3','K4','S1']},
-      action:{type:'string',enum:['rotate','click','long']},delta:{type:'integer',minimum:-32,maximum:32}},['visualId','instanceId','control','action']),
+  tool('control','Operate the current physical visual. E1–E4: rotate, click or long. K1/K3: click or long. K2/K4/S1: click. For canvas gestures use control screen, action pointer, and event. Parameter trials change the running picture. Use visuals_write_text and visuals_save to keep a trial.',
+    {visualId,instanceId:str,control:{type:'string',enum:['E1','E2','E3','E4','K1','K2','K3','K4','S1','screen']},
+      action:{type:'string',enum:['rotate','click','long','pointer']},event:{type:'object',description:'Use type tap/long_press with x,y, drag with x,y,toX,toY, swipe with direction up/down/left/right (optional x,y,distance), or pointer with events [{type,x,y,pointerId,atMs}]. Coordinates 0..1. Timings in ms (durationMs or cumulative atMs up to 2000). Complete each pointerdown with pointerup or pointercancel, optional pointermove, max 128 samples, 10 contacts. Optional pointerType touch/mouse/pen. Verify the result from state or a screenshot.'},delta:{type:'integer',minimum:-32,maximum:32}},['visualId','instanceId','control','action']),
   tool('screenshot','Capture the actual foreground My Visuals displays as one batch, subject to Multi-screen and system privacy.',
     {screen:{type:'string',description:'Optional: primary, all, hdmi, or an HDMI connector such as HDMI-A-1.'}},[],true),
   tool('import','Import .visual package bytes into the approved library. Send at most 128 KiB per call as standard base64. For a larger package send sequential chunks with the same filename, operationId, total size and full-file SHA-256. Use the returned nextOffset. Retrying the same chunk uses its original offset and bytes.',
@@ -79,7 +79,10 @@ export function visualWireCall(name,args) {
   if (deviceTools.has(name) && args.instanceId !== undefined && !args.instanceId.trim()) invalidVisualInput();
   if (name === 'visuals_control') {
     const encoder = args.control.startsWith('E');
-    if (args.action === 'rotate'
+    if (args.control === 'screen') {
+      if (args.action!=='pointer' || args.delta!==undefined || !['tap','long_press','drag','swipe','pointer'].includes(args.event?.type)) invalidVisualInput();
+    } else if (args.action==='pointer' || args.event!==undefined) invalidVisualInput();
+    else if (args.action === 'rotate'
       ? !encoder || !Number.isSafeInteger(args.delta) || !args.delta || Math.abs(args.delta) > 32
       : args.delta !== undefined || args.action === 'long' && !encoder && !['K1','K3'].includes(args.control)) invalidVisualInput();
   }
