@@ -10,6 +10,10 @@ const tool = (name,description,properties,required=[],readOnly=false) => ({
   name:'visuals_'+name, description, inputSchema:{type:'object',properties,required,additionalProperties:false},
   annotations:{readOnlyHint:readOnly,destructiveHint:!readOnly,idempotentHint:readOnly,openWorldHint:false}
 });
+export const recordingFields = {
+  durationMs:{type:'integer',minimum:250,maximum:6000,description:'Start a silent screen recording. Use 4000 for a swipe. Returns a recordingId immediately.'},
+  recordingId:{type:'string',pattern:'^[a-f0-9]{32}$',description:'After operating the device, pass only this ID to collect one synchronized animated PNG per screen.'}
+};
 export const visualTools = [
   tool('list','List visuals in the connected device library. Use visualId to open a listed visual.',{cursor:{type:['integer','string','null']}},[],true),
   tool('state','Read the active visual workspace, its saved/draft revisions, and the real device playback and output state when approved.',{visualId},[],true),
@@ -38,7 +42,7 @@ export const visualTools = [
     {visualId,instanceId:str,control:{type:'string',enum:['E1','E2','E3','E4','K1','K2','K3','K4','S1','screen']},
       action:{type:'string',enum:['rotate','click','long','pointer']},event:{type:'object',description:'Use type tap/long_press with x,y, drag with x,y,toX,toY, swipe with direction up/down/left/right (optional x,y,distance), or pointer with events [{type,x,y,pointerId,atMs}]. Coordinates 0..1. Timings in ms (durationMs or cumulative atMs up to 2000). Complete each pointerdown with pointerup or pointercancel, optional pointermove, max 128 samples, 10 contacts. Optional pointerType touch/mouse/pen. Verify the result from state or a screenshot.'},delta:{type:'integer',minimum:-32,maximum:32}},['visualId','instanceId','control','action']),
   tool('screenshot','Capture the actual foreground My Visuals displays as one batch, subject to Multi-screen and system privacy.',
-    {screen:{type:'string',description:'Optional: primary, all, hdmi, or an HDMI connector such as HDMI-A-1.'}},[],true),
+    {...recordingFields,screen:{type:'string',description:'Optional: primary, all, hdmi, or an HDMI connector such as HDMI-A-1.'}},[],true),
   tool('import','Import .visual package bytes into the approved library. Send at most 128 KiB per call as standard base64. For a larger package send sequential chunks with the same filename, operationId, total size and full-file SHA-256. Use the returned nextOffset. Retrying the same chunk uses its original offset and bytes.',
     {name:{type:'string',pattern:'^[^/\\\\]+\\.visual$'},dataBase64:{type:'string',minLength:4,maxLength:Math.ceil(chunkLimit/3)*4},operationId:op,
       offset:{type:'integer',minimum:0},size:{type:'integer',minimum:1,maximum:visualPackageLimit},sha256:{type:'string',pattern:'^[a-f0-9]{64}$'}},['name','dataBase64','operationId'])

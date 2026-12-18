@@ -218,3 +218,8 @@ ends with pointerup or pointercancel. For example, test a cancelled drag with
 
 These events go to the App or visual canvas only. Inspect the resulting App
 state or picture. After a Playlist swipe read visuals_state for the new visualId.
+
+### Short device recordings
+
+In My Apps use `take_screenshot`. In My Visuals use `visuals_screenshot`.
+With AI input control, send `{"screen":"all","durationMs":4000}` to request a clip, operate the running device, then call the same tool with just `{"recordingId":"…"}` on that connection. Collection waits for transfer. Each display returns a silent, scaled animated PNG with frame timing and a shared monotonic StartMs. Use an APNG decoder to examine every frame. The capture starts on the device after both streams have pixels. A request ID confirms submission, not capture. Collect before starting the next recording. Choose 250–6000 ms, shorter for higher resolution. Use normal still captures for pixel detail. Apps follows the owner's multi-screen setting. Private input, loss of control or a display change interrupts the recording.

@@ -1,5 +1,5 @@
 import { deviceChannel } from './device-visuals.mjs';
-import { allowsVisual, visualGuidance, visualTools, visualToolNames, visualSessionTools } from './visual-tools.mjs';
+import { recordingFields, allowsVisual, visualGuidance, visualTools, visualToolNames, visualSessionTools } from './visual-tools.mjs';
 import { createAIClient, validateHTTPOrigin, fileError } from './client.mjs';
 import { VERSION } from './version.mjs';
 import { toolAnnotations } from './tool-metadata.mjs';
@@ -119,7 +119,7 @@ export function createTerminalMCP({ send, createClient = createAIClient, allowHT
     { name: 'terminal_connect', description: 'Join an invited device Terminal. Wait for the human to approve once. Approval grants terminal observation and on-demand screenshots; Apps invitations grant AI editing on approval; ordinary Terminal invitations require the human to grant input control.', inputSchema: schema({ url: { type: 'string' }, resume: { type: 'boolean' } }, ['url']) },
     { name: 'terminal_events', description: 'Read terminal events and actual images shared by the human automatically. Call terminal_events({}) while waiting for ai_pending/approval and between actions. Omit waitSeconds for the normal 20-second wait; returns early on events. Does not take a screenshot. One complete queued capture batch is returned per call, with separate images for every captured screen.', inputSchema: schema({ waitSeconds: { type: 'number', minimum: 0, maximum: 25, default: 20, description: 'Optional; omit for 20 seconds. Valid range 0..25; returns early when events arrive.' } }) },
     { name: 'terminal_input', description: 'Send nonsecret shell input only while the human has granted AI input control. For commands needing credentials, use terminal_run_private and wait for device-confirmed Private Input. Never send passwords/tokens through this tool. Shared screenshots are included automatically in the response.', inputSchema: schema({ data: { type: 'string' } }, ['data']) },
-    { name: 'take_screenshot', description: 'Capture the device screens once and return the complete batch as separate images. Default follows the human Multi-screen setting: on captures all screens, off captures primary only. While on, screen may select primary or a display connector from prior image metadata. Does not change input control.', inputSchema: schema({ screen: { type: 'string', description: 'Optional: all, primary, or a display connector. Omit to follow the human setting.' } }) },
+    { name: 'take_screenshot', description: 'Take a screenshot or, in My Apps, start or collect a short recording. Default follows the human Multi-screen setting: on captures all screens, off captures primary only. While on, screen may select primary or a display connector from prior image metadata. Does not change input control.', inputSchema: schema({ ...recordingFields, screen: { type: 'string', description: 'Optional: all, primary, or a display connector. Omit to follow the human setting.' } }) },
     { name: 'terminal_disconnect', description: 'Disconnect this client. Retain the admitted session credential for resuming within its authorization.', inputSchema: schema() }
   ].map(tool => ({...tool, annotations: {...toolAnnotations(tool.name), ...tool.annotations}}));
 
@@ -253,7 +253,13 @@ export function createTerminalMCP({ send, createClient = createAIClient, allowHT
           if (typeof args.data !== 'string' || !client.input(args.data)) throw new Error('AI input control is required.');
           reply(drain([c], undefined, 'Input sent; execution is not yet confirmed. Read terminal_events for output or rejection.')); return;
         } else if (name === 'take_screenshot') {
-          const batch = await client.takeScreenshot({ screen: args.screen }); reply(drain([c], batch)); return;
+          const {screen, durationMs, recordingId} = args;
+          if ((durationMs !== undefined || recordingId !== undefined) && !c.appsSession)
+            throw fileError('recording_unavailable','Record in an approved My Apps or My Visuals session.');
+          const batch = await client.takeScreenshot({screen, durationMs, recordingId});
+          if (batch.recordingId) reply({structuredContent:batch,content:[text(batch)]});
+          else reply(drain([c], batch));
+          return;
         }
         reply(drain([c]));
       } catch (cause) {

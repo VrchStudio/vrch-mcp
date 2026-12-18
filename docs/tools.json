@@ -1404,6 +1404,17 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "durationMs": {
+            "type": "integer",
+            "minimum": 250,
+            "maximum": 6000,
+            "description": "Start a silent screen recording. Use 4000 for a swipe. Returns a recordingId immediately."
+          },
+          "recordingId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$",
+            "description": "After operating the device, pass only this ID to collect one synchronized animated PNG per screen."
+          },
           "screen": {
             "type": "string",
             "description": "Optional: primary, all, hdmi, or an HDMI connector such as HDMI-A-1."
@@ -1664,10 +1675,21 @@
     },
     {
       "name": "take_screenshot",
-      "description": "Capture the device screens once and return the complete batch as separate images. Default follows the human Multi-screen setting: on captures all screens, off captures primary only. While on, screen may select primary or a display connector from prior image metadata. Does not change input control.",
+      "description": "Take a screenshot or, in My Apps, start or collect a short recording. Default follows the human Multi-screen setting: on captures all screens, off captures primary only. While on, screen may select primary or a display connector from prior image metadata. Does not change input control.",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "durationMs": {
+            "type": "integer",
+            "minimum": 250,
+            "maximum": 6000,
+            "description": "Start a silent screen recording. Use 4000 for a swipe. Returns a recordingId immediately."
+          },
+          "recordingId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$",
+            "description": "After operating the device, pass only this ID to collect one synchronized animated PNG per screen."
+          },
           "screen": {
             "type": "string",
             "description": "Optional: all, primary, or a display connector. Omit to follow the human setting."
