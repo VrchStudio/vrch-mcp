@@ -27,6 +27,7 @@ async function device() {
   const send = (channel, data) => peers[channel].send(JSON.stringify(data));
   function admit(channel,resume=false) {
     grants.add(channel);
+    if(channel==='apps')send(channel,{type:'screenshot_state',protocol:'vrch-screenshot-v2',canCapture:true,images:[]});
     const leaseExpiresAt=channel==='recovery'?Date.now()+3600000:0;
     send(channel,resume ? {type:'ai_resumed',leaseExpiresAt} : {type:'ai_approved',credential:channel+'-key',requestId:channel+'-id',leaseExpiresAt});
     send(channel,{type:'collaboration',owner:'ai',epoch:7,assistantProtocol:'vrch-ai-assist-v1',
@@ -50,10 +51,10 @@ async function device() {
         send(channel,{type:'visual_result',id:frame.id,result});
       }
       if(frame.type==='screenshot_take'){
-        assert.equal(channel,'visuals');assert.equal(frame.screen,'all');
+        assert(['apps','visuals'].includes(channel));assert.equal(frame.screen,'all');
         const batchId='c'.repeat(32);
         const metadata=['DSI-1','HDMI-A-1'].map((display,displayIndex)=>{
-          const id=String(displayIndex+1).repeat(32), data=rgbPNG(12+displayIndex,7);
+          const id=String(displayIndex+(frame.durationMs?3:1)).repeat(32), data=rgbPNG(12+displayIndex,7,frame.durationMs===500);
           const value={id,batchId,displayIndex,displayCount:2,display,primary:displayIndex===0,operationId:frame.operationId,
             width:12+displayIndex,height:7,source:'ai',mimeType:'image/png',size:data.length,sha256:createHash('sha256').update(data).digest('hex')};
           images.set(id,{data,value});
@@ -111,6 +112,18 @@ test('bundled STDIO keeps Apps, Visuals and Recovery independent on the same hos
       assert((await call('visuals_state',{connectionRef:ref})).isError);
       if(channel==='visuals')assert(!(await names()).some(n=>n.startsWith('visuals_') || n.startsWith('apps_')));
       d.admit(channel);await untilReady(call,ref);
+      async function record(tool) {
+        const args={connectionRef:ref,screen:'all'};
+        assert((await call(tool,{...args,durationMs:6001})).isError);
+        const requested=await call(tool,{...args,durationMs:500});
+        const {recordingId}=requested.structuredContent;
+        assert.match(recordingId,/^[a-f0-9]{32}$/);
+        const clips=await call(tool,{connectionRef:ref,recordingId});
+        assert.equal(clips.content.filter(x=>x.type==='image').length,2,JSON.stringify(clips.content[0]));
+        assert.equal(d.frames[channel].filter(x=>x.durationMs===500).length,1);
+        assert((await call(tool,{connectionRef:ref,recordingId})).isError);
+      }
+      if(channel==='apps')await record('take_screenshot');
       if(channel==='visuals'){
         const deviceNames=['visuals_control','visuals_launch','visuals_screenshot','visuals_stop'];
         assert.deepEqual((await names()).filter(n=>n.startsWith('visuals_')).sort(),visualTools.map(t=>t.name).filter(n=>!deviceNames.includes(n)).sort());
@@ -134,10 +147,22 @@ test('bundled STDIO keeps Apps, Visuals and Recovery independent on the same hos
         const shot=await call('visuals_screenshot',{connectionRef:ref,screen:'all'});
         assert.deepEqual(shot.structuredContent.images.map(image=>image.display),['DSI-1','HDMI-A-1']);
         assert.equal(shot.content.filter(x=>x.type==='image').length,2);
+        await record('visuals_screenshot');
         const control=await call('visuals_control',{connectionRef:ref,visualId:'local.fixture',instanceId:'native',control:'E1',action:'rotate',delta:3});
         assert(!control.isError);
         const wire=d.frames.visuals.find(frame=>frame.name==='visuals_control');
         assert.deepEqual(wire.arguments,{appId:'local.fixture',instanceId:'native',control:'E1',action:'rotate',delta:3});
+        const screen={connectionRef:ref,visualId:'local.fixture',instanceId:'native',control:'screen',action:'pointer'};
+        const libraryTap={type:'tap',x:.78,y:.17};
+        assert(!(await call('visuals_control',{...screen,visualId:'library',instanceId:'library-page',event:libraryTap})).isError);
+        assert.deepEqual(d.frames.visuals.filter(frame=>frame.name==='visuals_control').at(-1).arguments,
+          {appId:'library',instanceId:'library-page',control:'screen',action:'pointer',event:libraryTap});
+        for(const event of [{type:'swipe',direction:'up'},{type:'pointer',events:[
+          {type:'pointerdown',x:.5,y:.7},{type:'pointermove',x:.5,y:.3,atMs:80},{type:'pointercancel',x:.5,y:.3,atMs:100}]}]){
+          assert(!(await call('visuals_control',{...screen,event})).isError);
+          assert.deepEqual(d.frames.visuals.filter(frame=>frame.name==='visuals_control').at(-1).arguments.event,event);
+        }
+        assert((await call('visuals_control',{...screen,control:'K1',event:{type:'tap',x:.5,y:.5}})).isError);
         assert(!(await names()).includes('apps_state'));
         d.visualAvailability(true,'library',false);await untilReady(call,ref);
         assert(!(await names()).includes('visuals_import'));

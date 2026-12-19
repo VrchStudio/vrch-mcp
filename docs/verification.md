@@ -1,5 +1,9 @@
 # Current local MCP verification
 
+## Visuals library controls in 0.1.13
+
+On a device with the updated My Visuals runtime, the local SDK read the active library instance and captured its primary screen. With AI editing active, taps on a playlist name added and removed a visual. Toggling Favorites updated the card star, and tapping the star updated the dialog. The device keyboard created a temporary playlist. Cancel retained it and Delete removed the playlist while preserving the visuals.
+
 ## Recovery page controls in 0.1.12
 
 On a device with the updated Recovery runtime, an existing three-permission grant reported `pageTap: false` and refused page input. A new owner approval that listed built-in controls reported `pageTap: true`. The Recovery client opened Recovery from Launcher, selected Setup, Log and Recover, and captured the primary display after the page changes.

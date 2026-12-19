@@ -82,17 +82,39 @@ class ScreenshotInput {
     this.current = null; this.state = null; this.private = false; this.generation = 0;
   }
   allowed() { return this.enabled && this.state?.protocol === SCREENSHOT_PROTOCOL && this.state.canCapture && !this.private; }
-  take({ screen } = {}) {
+  async take({ screen, durationMs, recordingId } = {}) {
+    if (recordingId !== undefined) {
+      const clip = this.clip;
+      if (!clip || clip.id !== recordingId || screen !== undefined || durationMs !== undefined)
+        throw fileError('recording_unavailable', 'Use the recordingId from this connection alone.');
+      const {batch, error} = await clip.result;
+      if (this.clip !== clip) throw fileError('capture_canceled', 'The recording was interrupted.');
+      this.clip = null;
+      if (error) throw error;
+      if (!this.allowed() || batch.some(image => this.images.get(image.metadata.id) !== image))
+        throw fileError('capture_canceled', 'Recording access ended.');
+      if (batch.some(image => !image.metadata.frameCount))
+        throw fileError('recording_unsupported', 'Update the device to support recordings.');
+      return batch;
+    }
+    if (durationMs !== undefined && (!Number.isInteger(durationMs) || durationMs < 250 || durationMs > 6000))
+      throw fileError('invalid_duration', 'Use an integer duration of 250–6000 ms.');
+    if (durationMs && this.clip && this.requests.has(this.clip.id))
+      throw fileError('capture_busy', 'A recording is already in progress.');
     if (screen !== undefined && (typeof screen !== 'string' || !screen || screen.length > 128)) return Promise.reject(fileError('invalid_display', 'Choose a valid screen.'));
     if (!this.allowed()) return Promise.reject(fileError('capture_unavailable', 'Screenshot capture is unavailable in this session.'));
     const operationId = randomBytes(16).toString('hex');
-    return new Promise((resolve, reject) => {
+    const request = new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.requests.delete(operationId); reject(fileError('capture_timeout', 'Screenshot capture timed out.')); }, 45000);
       this.requests.set(operationId, { resolve, reject, timer });
-      if (!this.control({ type: 'screenshot_take', operationId, screen })) this.interrupt('disconnected');
+      if (!this.control({ type: 'screenshot_take', operationId, screen, durationMs })) this.interrupt('disconnected');
     });
+    if (!durationMs) return request;
+    this.clip = { id:operationId, result:request.then(batch => ({batch}), error => ({error})) };
+    return {recordingId:operationId, phase:'requested', durationMs};
   }
   interrupt(code, clear = false) {
+    this.clip = null;
     this.generation++; this.current?.abort.abort(); this.current = null; this.state = null;
     this.acknowledged.clear();
     for (const job of this.requests.values()) { clearTimeout(job.timer); job.reject(fileError(code, 'Screenshot request interrupted.')); }
@@ -194,6 +216,10 @@ class ScreenshotInput {
       if (!job.bytes || job.offset !== job.bytes.length || createHash('sha256').update(job.bytes).digest('hex') !== job.metadata.sha256) throw fileError('invalid_image', 'Screenshot verification failed.');
       const dimensions = decodeScreenshotPNG(job.bytes);
       if (dimensions.width !== job.metadata.width || dimensions.height !== job.metadata.height) throw fileError('invalid_image', 'Screenshot dimensions do not match.');
+      if (job.bytes.toString('ascii', 37, 41) === 'acTL') {
+        job.metadata.frameCount = job.bytes.readUInt32BE(41);
+        job.metadata.format = 'apng';
+      }
       const image = { metadata: job.metadata, data: job.bytes };
       await this.imageInput(image, { signal: job.abort.signal });
       if (!valid()) return;
@@ -825,6 +851,7 @@ export function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSo
       if (!allowsVisual(name,state?.assistantCapabilities)) throw fileError('unsupported_capability','Device screenshots are unavailable for this Visuals connection.');
       visualWireCall(name,args);
       const batch = await screenshots.take(args);
+      if (batch.recordingId) return {structuredContent:batch, content:[{type:'text',text:JSON.stringify(batch)}]};
       const value = {batchId:batch[0].metadata.batchId, images:batch.map(image=>image.metadata)};
       return {structuredContent:value,content:[{type:'text',text:JSON.stringify(value)},...batch.map(image=>({
         type:'image',mimeType:'image/png',data:image.data.toString('base64')

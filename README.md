@@ -27,17 +27,17 @@ this conversation while loading the tools; no README search is needed.
 
 ## Install a fixed release
 
-Current release: **0.1.12**. See [verification](docs/verification.md) for
+Current release: **0.1.13**. See [verification](docs/verification.md) for
 tested boundaries. This package is distributed through **GitHub Releases**,
 not the npm registry. With Node.js 22.4+ and npm on the AI execution computer:
 
 ```sh
-npm install --prefix "$HOME/.local/share/vrch-mcp/0.1.12" --omit=dev --ignore-scripts https://github.com/VrchStudio/vrch-mcp/releases/download/v0.1.12/vrch-mcp-0.1.12.tgz
+npm install --prefix "$HOME/.local/share/vrch-mcp/0.1.13" --omit=dev --ignore-scripts https://github.com/VrchStudio/vrch-mcp/releases/download/v0.1.13/vrch-mcp-0.1.13.tgz
 ```
 
 This normal package installation runs no installation scripts. It uses one
 fixed release and does not download the device's current script. Its entry is
-`~/.local/share/vrch-mcp/0.1.12/node_modules/@vrchstudio/vrch-mcp/bin/vrch-mcp.mjs`.
+`~/.local/share/vrch-mcp/0.1.13/node_modules/@vrchstudio/vrch-mcp/bin/vrch-mcp.mjs`.
 The release's `SHA256SUMS` and `release.json` identify its bytes and source commit.
 To verify before installing, download the tarball/checksums from that same
 release, compare `sha256sum` (Linux) or `shasum -a 256` (macOS), then install the
@@ -52,7 +52,7 @@ examples retain normal host approvals and do not approve device access.
 ### Codex CLI
 
 ```sh
-codex mcp add vrch -- "$(command -v node)" "$HOME/.local/share/vrch-mcp/0.1.12/node_modules/@vrchstudio/vrch-mcp/bin/vrch-mcp.mjs" --mcp
+codex mcp add vrch -- "$(command -v node)" "$HOME/.local/share/vrch-mcp/0.1.13/node_modules/@vrchstudio/vrch-mcp/bin/vrch-mcp.mjs" --mcp
 ```
 
 Use the host's supported MCP refresh. CLI0.162.1 `/mcp` lists tools; it does not
@@ -66,7 +66,7 @@ processes. No timeout tuning is needed for connection/approval waiting.
 ### Claude Code
 
 ```sh
-claude mcp add --transport stdio --scope user vrch -- "$(command -v node)" "$HOME/.local/share/vrch-mcp/0.1.12/node_modules/@vrchstudio/vrch-mcp/bin/vrch-mcp.mjs" --mcp
+claude mcp add --transport stdio --scope user vrch -- "$(command -v node)" "$HOME/.local/share/vrch-mcp/0.1.13/node_modules/@vrchstudio/vrch-mcp/bin/vrch-mcp.mjs" --mcp
 ```
 
 Keep this conversation; use the client's supported refresh or resume after its
@@ -76,7 +76,7 @@ required reload. Keep normal approvals enabled.
 ### Gemini CLI
 
 ```sh
-gemini mcp add --scope user vrch "$(command -v node)" "$HOME/.local/share/vrch-mcp/0.1.12/node_modules/@vrchstudio/vrch-mcp/bin/vrch-mcp.mjs" --mcp
+gemini mcp add --scope user vrch "$(command -v node)" "$HOME/.local/share/vrch-mcp/0.1.13/node_modules/@vrchstudio/vrch-mcp/bin/vrch-mcp.mjs" --mcp
 ```
 
 Use `gemini mcp list` or `/mcp`, retaining normal folder trust and tool approvals.
@@ -193,3 +193,44 @@ for passwords, tokens or other secrets. General shell commands cannot reliably
 be classified as credential prompts in advance.
 
 App launch capability requests return `manifestDigest` and `requestedCapabilities`. An AI with the approved Apps Launch/Exit scope can retry `apps_launch` with those exact values and `allow: true` within its authorized task. The device rechecks the saved package and current control before granting. Browser/OS permissions and the initial Allow AI remain human actions. Device support arrives through normal Components / Runtime updates; older devices continue to reject the grant.
+
+## Testing the physical My Visuals library
+
+With device control approved, read `visuals_input_targets`. When the library
+is in front, `device.library` contains `visualId` and `instance`. Playback
+remains stopped. Capture `visuals_screenshot` with `screen: "primary"`.
+Pass that visualId and the instance as instanceId to `visuals_control` with
+`control: "screen"`, `action: "pointer"` and `event: {"type":"tap","x":0.5,"y":0.5}`.
+Use the visible control's normalized coordinates. Check the next screenshot
+after each tap. This covers library filters, playlist management, favorites
+and playlist name entry. Access decisions and system controls stay with the owner.
+
+## Testing touch and pen input
+
+Use `apps_interface_input` on the selected instance and generation, or
+`visuals_control` on the playing visual and instance with `control: "screen"`
+and `action: "pointer"`. Both accept the same `event`, for example
+`{"type":"swipe","direction":"up"}`. A swipe starts a quarter screen from the
+opposite edge and moves half a screen. Use `tap`, `long_press` or `drag` with
+normalized x/y, optional durationMs and, for drag, toX/toY. Set pointerType
+to touch, pen or mouse. A device App drag without pointerType retains mouse input.
+
+For custom gestures, send a complete sequence in a single call. Up to ten
+contacts share a timeline of up to 128 samples and 2000 ms. Each contact
+ends with pointerup or pointercancel. For example, test a cancelled drag with
+
+```json
+{"type":"pointer","events":[
+  {"type":"pointerdown","pointerId":1,"x":0.5,"y":0.8},
+  {"type":"pointermove","pointerId":1,"x":0.5,"y":0.3,"atMs":150},
+  {"type":"pointercancel","pointerId":1,"x":0.5,"y":0.3,"atMs":180}
+]}
+```
+
+These events go to the App or visual canvas only. Inspect the resulting App
+state or picture. After a Playlist swipe read visuals_state for the new visualId.
+
+### Short device recordings
+
+In My Apps use `take_screenshot`. In My Visuals use `visuals_screenshot`.
+With AI input control, send `{"screen":"all","durationMs":4000}` to request a clip, operate the running device, then call the same tool with just `{"recordingId":"…"}` on that connection. Collection waits for transfer. Each display returns a silent, scaled animated PNG with frame timing and a shared monotonic StartMs. Use an APNG decoder to examine every frame. The capture starts on the device after both streams have pixels. A request ID confirms submission, not capture. Collect before starting the next recording. Choose 250–6000 ms, shorter for higher resolution. Use normal still captures for pixel detail. Apps follows the owner's multi-screen setting. Private input, loss of control or a display change interrupts the recording.

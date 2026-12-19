@@ -245,6 +245,10 @@ const tool = (name,description,properties,required=[],readOnly=false) => ({
   name:'visuals_'+name, description, inputSchema:{type:'object',properties,required,additionalProperties:false},
   annotations:{readOnlyHint:readOnly,destructiveHint:!readOnly,idempotentHint:readOnly,openWorldHint:false}
 });
+const recordingFields = {
+  durationMs:{type:'integer',minimum:250,maximum:6000,description:'Start a silent screen recording. Use 4000 for a swipe. Returns a recordingId immediately.'},
+  recordingId:{type:'string',pattern:'^[a-f0-9]{32}$',description:'After operating the device, pass only this ID to collect one synchronized animated PNG per screen.'}
+};
 const visualTools = [
   tool('list','List visuals in the connected device library. Use visualId to open a listed visual.',{cursor:{type:['integer','string','null']}},[],true),
   tool('state','Read the active visual workspace, its saved/draft revisions, and the real device playback and output state when approved.',{visualId},[],true),
@@ -264,16 +268,16 @@ const visualTools = [
     {workspaceId,expectedRevision:{...expectedRevision,description:'The current draftRevision from visuals_state.'},
       confirmed:{type:'boolean',description:'The user explicitly approved discarding this draft.'}},
     ['workspaceId','expectedRevision','confirmed']),
-  tool('input_targets','Read preview and current physical visual targets, including the device instance required for control and stop.',{},[],true),
+  tool('input_targets','Read preview and device targets. When the physical library is open, device.library gives visualId and instance for a primary screenshot and screen tap. Playback stays stopped.',{},[],true),
   tool('launch','Start exactly the saved revision of a library visual on the device. Read visuals_state until the target reports running.',
     {visualId,expectedRevision},['visualId','expectedRevision']),
   tool('stop','Stop the specified running visual instance. Read visuals_state to confirm it has stopped.',
     {visualId,instanceId:str},['visualId','instanceId']),
-  tool('control','Operate the current physical visual. E1–E4: rotate, click or long. K1/K3: click or long. K2/K4/S1: click. Parameter trials change the running picture. Use visuals_write_text and visuals_save to keep a trial.',
-    {visualId,instanceId:str,control:{type:'string',enum:['E1','E2','E3','E4','K1','K2','K3','K4','S1']},
-      action:{type:'string',enum:['rotate','click','long']},delta:{type:'integer',minimum:-32,maximum:32}},['visualId','instanceId','control','action']),
-  tool('screenshot','Capture the actual foreground My Visuals displays as one batch, subject to Multi-screen and system privacy.',
-    {screen:{type:'string',description:'Optional: primary, all, hdmi, or an HDMI connector such as HDMI-A-1.'}},[],true),
+  tool('control','For the physical library use device.library.visualId and instance as instanceId from visuals_input_targets, control screen, action pointer and event {type:"tap",x,y} normalized to the primary display. Recheck after a screen change. For a playing visual use E1–E4: rotate, click or long. K1/K3: click or long. K2/K4/S1: click. For canvas gestures use control screen, action pointer, and event. Parameter trials change the running picture. Use visuals_write_text and visuals_save to keep a trial.',
+    {visualId,instanceId:str,control:{type:'string',enum:['E1','E2','E3','E4','K1','K2','K3','K4','S1','screen']},
+      action:{type:'string',enum:['rotate','click','long','pointer']},event:{type:'object',description:'Use type tap/long_press with x,y, drag with x,y,toX,toY, swipe with direction up/down/left/right (optional x,y,distance), or pointer with events [{type,x,y,pointerId,atMs}]. Coordinates 0..1. Timings in ms (durationMs or cumulative atMs up to 2000). Complete each pointerdown with pointerup or pointercancel, optional pointermove, max 128 samples, 10 contacts. Optional pointerType touch/mouse/pen. Verify the result from state or a screenshot.'},delta:{type:'integer',minimum:-32,maximum:32}},['visualId','instanceId','control','action']),
+  tool('screenshot','Capture the foreground My Visuals library with screen primary, or the playing visual displays subject to Multi-screen and system privacy.',
+    {...recordingFields,screen:{type:'string',description:'Optional: primary, all, hdmi, or an HDMI connector such as HDMI-A-1.'}},[],true),
   tool('import','Import .visual package bytes into the approved library. Send at most 128 KiB per call as standard base64. For a larger package send sequential chunks with the same filename, operationId, total size and full-file SHA-256. Use the returned nextOffset. Retrying the same chunk uses its original offset and bytes.',
     {name:{type:'string',pattern:'^[^/\\\\]+\\.visual$'},dataBase64:{type:'string',minLength:4,maxLength:Math.ceil(chunkLimit/3)*4},operationId:op,
       offset:{type:'integer',minimum:0},size:{type:'integer',minimum:1,maximum:visualPackageLimit},sha256:{type:'string',pattern:'^[a-f0-9]{64}$'}},['name','dataBase64','operationId'])
@@ -314,7 +318,10 @@ function visualWireCall(name,args) {
   if (deviceTools.has(name) && args.instanceId !== undefined && !args.instanceId.trim()) invalidVisualInput();
   if (name === 'visuals_control') {
     const encoder = args.control.startsWith('E');
-    if (args.action === 'rotate'
+    if (args.control === 'screen') {
+      if (args.action!=='pointer' || args.delta!==undefined || !['tap','long_press','drag','swipe','pointer'].includes(args.event?.type)) invalidVisualInput();
+    } else if (args.action==='pointer' || args.event!==undefined) invalidVisualInput();
+    else if (args.action === 'rotate'
       ? !encoder || !Number.isSafeInteger(args.delta) || !args.delta || Math.abs(args.delta) > 32
       : args.delta !== undefined || args.action === 'long' && !encoder && !['K1','K3'].includes(args.control)) invalidVisualInput();
   }
@@ -473,17 +480,39 @@ class ScreenshotInput {
     this.current = null; this.state = null; this.private = false; this.generation = 0;
   }
   allowed() { return this.enabled && this.state?.protocol === SCREENSHOT_PROTOCOL && this.state.canCapture && !this.private; }
-  take({ screen } = {}) {
+  async take({ screen, durationMs, recordingId } = {}) {
+    if (recordingId !== undefined) {
+      const clip = this.clip;
+      if (!clip || clip.id !== recordingId || screen !== undefined || durationMs !== undefined)
+        throw fileError('recording_unavailable', 'Use the recordingId from this connection alone.');
+      const {batch, error} = await clip.result;
+      if (this.clip !== clip) throw fileError('capture_canceled', 'The recording was interrupted.');
+      this.clip = null;
+      if (error) throw error;
+      if (!this.allowed() || batch.some(image => this.images.get(image.metadata.id) !== image))
+        throw fileError('capture_canceled', 'Recording access ended.');
+      if (batch.some(image => !image.metadata.frameCount))
+        throw fileError('recording_unsupported', 'Update the device to support recordings.');
+      return batch;
+    }
+    if (durationMs !== undefined && (!Number.isInteger(durationMs) || durationMs < 250 || durationMs > 6000))
+      throw fileError('invalid_duration', 'Use an integer duration of 250–6000 ms.');
+    if (durationMs && this.clip && this.requests.has(this.clip.id))
+      throw fileError('capture_busy', 'A recording is already in progress.');
     if (screen !== undefined && (typeof screen !== 'string' || !screen || screen.length > 128)) return Promise.reject(fileError('invalid_display', 'Choose a valid screen.'));
     if (!this.allowed()) return Promise.reject(fileError('capture_unavailable', 'Screenshot capture is unavailable in this session.'));
     const operationId = randomBytes(16).toString('hex');
-    return new Promise((resolve, reject) => {
+    const request = new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.requests.delete(operationId); reject(fileError('capture_timeout', 'Screenshot capture timed out.')); }, 45000);
       this.requests.set(operationId, { resolve, reject, timer });
-      if (!this.control({ type: 'screenshot_take', operationId, screen })) this.interrupt('disconnected');
+      if (!this.control({ type: 'screenshot_take', operationId, screen, durationMs })) this.interrupt('disconnected');
     });
+    if (!durationMs) return request;
+    this.clip = { id:operationId, result:request.then(batch => ({batch}), error => ({error})) };
+    return {recordingId:operationId, phase:'requested', durationMs};
   }
   interrupt(code, clear = false) {
+    this.clip = null;
     this.generation++; this.current?.abort.abort(); this.current = null; this.state = null;
     this.acknowledged.clear();
     for (const job of this.requests.values()) { clearTimeout(job.timer); job.reject(fileError(code, 'Screenshot request interrupted.')); }
@@ -585,6 +614,10 @@ class ScreenshotInput {
       if (!job.bytes || job.offset !== job.bytes.length || createHash('sha256').update(job.bytes).digest('hex') !== job.metadata.sha256) throw fileError('invalid_image', 'Screenshot verification failed.');
       const dimensions = decodeScreenshotPNG(job.bytes);
       if (dimensions.width !== job.metadata.width || dimensions.height !== job.metadata.height) throw fileError('invalid_image', 'Screenshot dimensions do not match.');
+      if (job.bytes.toString('ascii', 37, 41) === 'acTL') {
+        job.metadata.frameCount = job.bytes.readUInt32BE(41);
+        job.metadata.format = 'apng';
+      }
       const image = { metadata: job.metadata, data: job.bytes };
       await this.imageInput(image, { signal: job.abort.signal });
       if (!valid()) return;
@@ -1216,6 +1249,7 @@ function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSocket, e
       if (!allowsVisual(name,state?.assistantCapabilities)) throw fileError('unsupported_capability','Device screenshots are unavailable for this Visuals connection.');
       visualWireCall(name,args);
       const batch = await screenshots.take(args);
+      if (batch.recordingId) return {structuredContent:batch, content:[{type:'text',text:JSON.stringify(batch)}]};
       const value = {batchId:batch[0].metadata.batchId, images:batch.map(image=>image.metadata)};
       return {structuredContent:value,content:[{type:'text',text:JSON.stringify(value)},...batch.map(image=>({
         type:'image',mimeType:'image/png',data:image.data.toString('base64')
@@ -1275,7 +1309,7 @@ function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSocket, e
 }
 
 // Generated from package.json by scripts/build.mjs.
-const VERSION = '0.1.12';
+const VERSION = '0.1.13';
 
 // These hints describe effects; they do not grant device permissions.
 const readOnly = new Set([
@@ -1460,7 +1494,7 @@ function createTerminalMCP({ send, createClient = createAIClient, allowHTTPOrigi
     {name: 'apps_control', description: 'Simulate known E1-E4 rotation/press and K1-K4 keys on an explicit active preview or device App. down/up/cancel send exact phases; click/long form a paired press using holdMs (default 50/800 ms). On four-key hosts a short K1 press delivers down and up to the App. With Hold K1 to open the menu enabled (default), the pair is delivered on release; holding for 650 ms opens Menu and consumes the press. With it disabled, down and up arrive immediately at their respective edges. Requires AI control; loss of control cancels only AI-held inputs.', inputSchema: schema({target:{type:'string',enum:['preview','device']},instanceId:{type:'string'},generation:{type:'integer'},control:{type:'string',enum:['E1','E2','E3','E4','K1','K2','K3','K4']},type:{type:'string',enum:['rotate','down','up','cancel','click','long']},delta:{type:'integer',minimum:-63,maximum:63},holdMs:{type:'integer',minimum:0,maximum:3000}}, ['target','instanceId','generation','control','type'])},
     {name:'apps_host_input', description:'Open and operate Menu or Device for the active device App, only when ai_capabilities.hostMenus enables that surface and AI owns control. Read apps_input_targets first. event open opens the named menu; click/drag/scroll coordinates are normalized to the ENTIRE host window (including Monitor bars), not the App viewport. Supports touch-style pointer interaction and navigation keys. Does not operate permission/AI approval, access-management or lifecycle controls. Never sends caller-supplied script or selectors. Verify screenshots/state after delivery.', inputSchema:schema({instanceId:{type:'string'},generation:{type:'integer'},surface:{type:'string',enum:['menu','device']},event:{type:'object',description:'type: open/click/drag/scroll/key. open needs no coordinates. Pointer x,y and drag toX,toY: 0..1 of the whole host window. Scroll deltaX,deltaY: -2000..2000 CSS pixels. Keys: Tab/Enter/Escape/space/arrows/Home/End; optional shiftKey. No text or browser modifier shortcuts.'}},['instanceId','generation','surface','event'])},
     {name: 'recovery_page_tap', description: 'Tap a named ordinary control on the foreground built-in device page. Read apps_state.pageControls for valid page and control pairs. Use only when ai_capabilities.pageTap is true. Supply the same operationId to retry the same request.', inputSchema: schema({page:{type:'string'},control:{type:'string'},operationId:{type:'string'}}, ['page','control','operationId'])},
-    {name: 'apps_interface_input', description: 'Click, drag, scroll, type English/ASCII text or send a key/chord in the active device App interface. Use event type guide_start to press the current App Guide Start on an explicit preview/device target; it does not approve access or I/O. Use apps_host_input for Menu/Device. Permission dialogs remain human-operated. Read apps_input_targets first; pointer coordinates are normalized App coordinates, scroll deltas are CSS pixels. Delivery confirms sent/dispatched events; use screenshots/App state to verify the intended result.', inputSchema: schema({target:{type:'string',enum:['preview','device'],description:'Default device; preview supports guide_start only.'},instanceId:{type:'string'},generation:{type:'integer'},event:{type:'object',description:'type: guide_start/click/drag/scroll/text/key. guide_start has no coordinates and only presses the current first-open Guide Start. Pointer x,y and drag toX,toY: 0..1. Scroll deltaX,deltaY: -2000..2000. Text: ASCII, max2048. Key: Enter/Tab/Backspace/Delete/arrows/Home/End/Escape or one ASCII character; ctrlKey/altKey/shiftKey/metaKey booleans.'}}, ['instanceId','generation','event'])},
+    {name: 'apps_interface_input', description: 'Click, drag, scroll, type English/ASCII text or send a key/chord in the active device App interface. Use event type guide_start to press the current App Guide Start on an explicit preview/device target; it does not approve access or I/O. Use apps_host_input for Menu/Device. Permission dialogs remain human-operated. Read apps_input_targets first; pointer coordinates are normalized App coordinates, scroll deltas are CSS pixels. Delivery confirms sent/dispatched events; use screenshots/App state to verify the intended result.', inputSchema: schema({target:{type:'string',enum:['preview','device'],description:'Default device. Preview also supports pointer gestures, click and guide_start.'},instanceId:{type:'string'},generation:{type:'integer'},event:{type:'object',description:'Use type tap/long_press with x,y, drag with x,y,toX,toY, swipe with direction up/down/left/right (optional x,y,distance), or pointer with events [{type,x,y,pointerId,atMs}]. Coordinates 0..1. Timings in ms (durationMs or cumulative atMs up to 2000). Complete each pointerdown with pointerup or pointercancel, optional pointermove, max 128 samples, 10 contacts. Optional pointerType touch/mouse/pen. Verify the result from state or a screenshot. For device drag set pointerType to use the SDK instead of mouse. Other types: guide_start/click/scroll/text/key. guide_start has no coordinates and only presses the current first-open Guide Start. Pointer x,y and drag toX,toY: 0..1. Scroll deltaX,deltaY: -2000..2000. Text: ASCII, max2048. Key: Enter/Tab/Backspace/Delete/arrows/Home/End/Escape or one ASCII character; ctrlKey/altKey/shiftKey/metaKey booleans.'}}, ['instanceId','generation','event'])},
     {name: 'apps_file_export', description: 'Create a fixed download snapshot of a relative file in the current App workspace. Returns its reference and sha256; use file_download with app-workspace. Does not change preview or save the App.', inputSchema: schema({workspaceId:{type:'string'},path:{type:'string'}}, ['workspaceId','path'])},
     {name: 'apps_file_commit', description: 'Atomically deliver a completed app-workspace upload to a relative workspace path. Omit expectedSha256 only for a new file; supply the existing file sha256 to replace it. Does not publish, save or execute the file.', inputSchema: schema({workspaceId:{type:'string'},reference:{type:'string'},path:{type:'string'},expectedSha256:{type:['string','null']}}, ['workspaceId','reference','path'])},
     {name: 'file_upload', description: 'Upload a local regular file through the shared resumable file transport. App packages must use .vrchapp and remain private until inspect/commit.', inputSchema: schema({path: {type: 'string'}, purpose: {type: 'string', enum: ['app-package', 'app-workspace', 'boot-image']}, workspaceId:{type:'string'}, operationId: {type: 'string'}}, ['path', 'purpose'])},
@@ -1479,7 +1513,7 @@ function createTerminalMCP({ send, createClient = createAIClient, allowHTTPOrigi
     { name: 'terminal_connect', description: 'Join an invited device Terminal. Wait for the human to approve once. Approval grants terminal observation and on-demand screenshots; Apps invitations grant AI editing on approval; ordinary Terminal invitations require the human to grant input control.', inputSchema: schema({ url: { type: 'string' }, resume: { type: 'boolean' } }, ['url']) },
     { name: 'terminal_events', description: 'Read terminal events and actual images shared by the human automatically. Call terminal_events({}) while waiting for ai_pending/approval and between actions. Omit waitSeconds for the normal 20-second wait; returns early on events. Does not take a screenshot. One complete queued capture batch is returned per call, with separate images for every captured screen.', inputSchema: schema({ waitSeconds: { type: 'number', minimum: 0, maximum: 25, default: 20, description: 'Optional; omit for 20 seconds. Valid range 0..25; returns early when events arrive.' } }) },
     { name: 'terminal_input', description: 'Send nonsecret shell input only while the human has granted AI input control. For commands needing credentials, use terminal_run_private and wait for device-confirmed Private Input. Never send passwords/tokens through this tool. Shared screenshots are included automatically in the response.', inputSchema: schema({ data: { type: 'string' } }, ['data']) },
-    { name: 'take_screenshot', description: 'Capture the device screens once and return the complete batch as separate images. Default follows the human Multi-screen setting: on captures all screens, off captures primary only. While on, screen may select primary or a display connector from prior image metadata. Does not change input control.', inputSchema: schema({ screen: { type: 'string', description: 'Optional: all, primary, or a display connector. Omit to follow the human setting.' } }) },
+    { name: 'take_screenshot', description: 'Take a screenshot or, in My Apps, start or collect a short recording. Default follows the human Multi-screen setting: on captures all screens, off captures primary only. While on, screen may select primary or a display connector from prior image metadata. Does not change input control.', inputSchema: schema({ ...recordingFields, screen: { type: 'string', description: 'Optional: all, primary, or a display connector. Omit to follow the human setting.' } }) },
     { name: 'terminal_disconnect', description: 'Disconnect this client. Retain the admitted session credential for resuming within its authorization.', inputSchema: schema() }
   ].map(tool => ({...tool, annotations: {...toolAnnotations(tool.name), ...tool.annotations}}));
 
@@ -1613,7 +1647,13 @@ function createTerminalMCP({ send, createClient = createAIClient, allowHTTPOrigi
           if (typeof args.data !== 'string' || !client.input(args.data)) throw new Error('AI input control is required.');
           reply(drain([c], undefined, 'Input sent; execution is not yet confirmed. Read terminal_events for output or rejection.')); return;
         } else if (name === 'take_screenshot') {
-          const batch = await client.takeScreenshot({ screen: args.screen }); reply(drain([c], batch)); return;
+          const {screen, durationMs, recordingId} = args;
+          if ((durationMs !== undefined || recordingId !== undefined) && !c.appsSession)
+            throw fileError('recording_unavailable','Record in an approved My Apps or My Visuals session.');
+          const batch = await client.takeScreenshot({screen, durationMs, recordingId});
+          if (batch.recordingId) reply({structuredContent:batch,content:[text(batch)]});
+          else reply(drain([c], batch));
+          return;
         }
         reply(drain([c]));
       } catch (cause) {

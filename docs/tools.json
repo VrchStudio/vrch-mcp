@@ -1,5 +1,5 @@
 {
-  "version": "0.1.12",
+  "version": "0.1.13",
   "tools": [
     {
       "name": "apps_list",
@@ -593,7 +593,7 @@
               "preview",
               "device"
             ],
-            "description": "Default device; preview supports guide_start only."
+            "description": "Default device. Preview also supports pointer gestures, click and guide_start."
           },
           "instanceId": {
             "type": "string"
@@ -603,7 +603,7 @@
           },
           "event": {
             "type": "object",
-            "description": "type: guide_start/click/drag/scroll/text/key. guide_start has no coordinates and only presses the current first-open Guide Start. Pointer x,y and drag toX,toY: 0..1. Scroll deltaX,deltaY: -2000..2000. Text: ASCII, max2048. Key: Enter/Tab/Backspace/Delete/arrows/Home/End/Escape or one ASCII character; ctrlKey/altKey/shiftKey/metaKey booleans."
+            "description": "Use type tap/long_press with x,y, drag with x,y,toX,toY, swipe with direction up/down/left/right (optional x,y,distance), or pointer with events [{type,x,y,pointerId,atMs}]. Coordinates 0..1. Timings in ms (durationMs or cumulative atMs up to 2000). Complete each pointerdown with pointerup or pointercancel, optional pointermove, max 128 samples, 10 contacts. Optional pointerType touch/mouse/pen. Verify the result from state or a screenshot. For device drag set pointerType to use the SDK instead of mouse. Other types: guide_start/click/scroll/text/key. guide_start has no coordinates and only presses the current first-open Guide Start. Pointer x,y and drag toX,toY: 0..1. Scroll deltaX,deltaY: -2000..2000. Text: ASCII, max2048. Key: Enter/Tab/Backspace/Delete/arrows/Home/End/Escape or one ASCII character; ctrlKey/altKey/shiftKey/metaKey booleans."
           },
           "connectionRef": {
             "type": "string",
@@ -1251,7 +1251,7 @@
     },
     {
       "name": "visuals_input_targets",
-      "description": "Read preview and current physical visual targets, including the device instance required for control and stop.",
+      "description": "Read preview and device targets. When the physical library is open, device.library gives visualId and instance for a primary screenshot and screen tap. Playback stays stopped.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1334,7 +1334,7 @@
     },
     {
       "name": "visuals_control",
-      "description": "Operate the current physical visual. E1–E4: rotate, click or long. K1/K3: click or long. K2/K4/S1: click. Parameter trials change the running picture. Use visuals_write_text and visuals_save to keep a trial.",
+      "description": "For the physical library use device.library.visualId and instance as instanceId from visuals_input_targets, control screen, action pointer and event {type:\"tap\",x,y} normalized to the primary display. Recheck after a screen change. For a playing visual use E1–E4: rotate, click or long. K1/K3: click or long. K2/K4/S1: click. For canvas gestures use control screen, action pointer, and event. Parameter trials change the running picture. Use visuals_write_text and visuals_save to keep a trial.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1356,7 +1356,8 @@
               "K2",
               "K3",
               "K4",
-              "S1"
+              "S1",
+              "screen"
             ]
           },
           "action": {
@@ -1364,8 +1365,13 @@
             "enum": [
               "rotate",
               "click",
-              "long"
+              "long",
+              "pointer"
             ]
+          },
+          "event": {
+            "type": "object",
+            "description": "Use type tap/long_press with x,y, drag with x,y,toX,toY, swipe with direction up/down/left/right (optional x,y,distance), or pointer with events [{type,x,y,pointerId,atMs}]. Coordinates 0..1. Timings in ms (durationMs or cumulative atMs up to 2000). Complete each pointerdown with pointerup or pointercancel, optional pointermove, max 128 samples, 10 contacts. Optional pointerType touch/mouse/pen. Verify the result from state or a screenshot."
           },
           "delta": {
             "type": "integer",
@@ -1394,10 +1400,21 @@
     },
     {
       "name": "visuals_screenshot",
-      "description": "Capture the actual foreground My Visuals displays as one batch, subject to Multi-screen and system privacy.",
+      "description": "Capture the foreground My Visuals library with screen primary, or the playing visual displays subject to Multi-screen and system privacy.",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "durationMs": {
+            "type": "integer",
+            "minimum": 250,
+            "maximum": 6000,
+            "description": "Start a silent screen recording. Use 4000 for a swipe. Returns a recordingId immediately."
+          },
+          "recordingId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$",
+            "description": "After operating the device, pass only this ID to collect one synchronized animated PNG per screen."
+          },
           "screen": {
             "type": "string",
             "description": "Optional: primary, all, hdmi, or an HDMI connector such as HDMI-A-1."
@@ -1658,10 +1675,21 @@
     },
     {
       "name": "take_screenshot",
-      "description": "Capture the device screens once and return the complete batch as separate images. Default follows the human Multi-screen setting: on captures all screens, off captures primary only. While on, screen may select primary or a display connector from prior image metadata. Does not change input control.",
+      "description": "Take a screenshot or, in My Apps, start or collect a short recording. Default follows the human Multi-screen setting: on captures all screens, off captures primary only. While on, screen may select primary or a display connector from prior image metadata. Does not change input control.",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "durationMs": {
+            "type": "integer",
+            "minimum": 250,
+            "maximum": 6000,
+            "description": "Start a silent screen recording. Use 4000 for a swipe. Returns a recordingId immediately."
+          },
+          "recordingId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$",
+            "description": "After operating the device, pass only this ID to collect one synchronized animated PNG per screen."
+          },
           "screen": {
             "type": "string",
             "description": "Optional: all, primary, or a display connector. Omit to follow the human setting."
