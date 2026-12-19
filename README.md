@@ -194,6 +194,17 @@ be classified as credential prompts in advance.
 
 App launch capability requests return `manifestDigest` and `requestedCapabilities`. An AI with the approved Apps Launch/Exit scope can retry `apps_launch` with those exact values and `allow: true` within its authorized task. The device rechecks the saved package and current control before granting. Browser/OS permissions and the initial Allow AI remain human actions. Device support arrives through normal Components / Runtime updates; older devices continue to reject the grant.
 
+## Testing the physical My Visuals library
+
+With device control approved, read `visuals_input_targets`. When the library
+is in front, `device.library` contains `visualId` and `instance`. Playback
+remains stopped. Capture `visuals_screenshot` with `screen: "primary"`.
+Pass that visualId and the instance as instanceId to `visuals_control` with
+`control: "screen"`, `action: "pointer"` and `event: {"type":"tap","x":0.5,"y":0.5}`.
+Use the visible control's normalized coordinates. Check the next screenshot
+after each tap. This covers library filters, playlist management, favorites
+and playlist name entry. Access decisions and system controls stay with the owner.
+
 ## Testing touch and pen input
 
 Use `apps_interface_input` on the selected instance and generation, or

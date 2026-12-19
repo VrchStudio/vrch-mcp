@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Inspect and tap playlists and favorites in the foreground My Visuals library.
+
 - Record synchronized screen clips while testing a device App or visual.
 
 - Test touch gestures and timed pointer sequences on My Visuals and My Apps.

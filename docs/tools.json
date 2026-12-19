@@ -1251,7 +1251,7 @@
     },
     {
       "name": "visuals_input_targets",
-      "description": "Read preview and current physical visual targets, including the device instance required for control and stop.",
+      "description": "Read preview and device targets. When the physical library is open, device.library gives visualId and instance for a primary screenshot and screen tap. Playback stays stopped.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1334,7 +1334,7 @@
     },
     {
       "name": "visuals_control",
-      "description": "Operate the current physical visual. E1–E4: rotate, click or long. K1/K3: click or long. K2/K4/S1: click. For canvas gestures use control screen, action pointer, and event. Parameter trials change the running picture. Use visuals_write_text and visuals_save to keep a trial.",
+      "description": "For the physical library use device.library.visualId and instance as instanceId from visuals_input_targets, control screen, action pointer and event {type:\"tap\",x,y} normalized to the primary display. Recheck after a screen change. For a playing visual use E1–E4: rotate, click or long. K1/K3: click or long. K2/K4/S1: click. For canvas gestures use control screen, action pointer, and event. Parameter trials change the running picture. Use visuals_write_text and visuals_save to keep a trial.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1400,7 +1400,7 @@
     },
     {
       "name": "visuals_screenshot",
-      "description": "Capture the actual foreground My Visuals displays as one batch, subject to Multi-screen and system privacy.",
+      "description": "Capture the foreground My Visuals library with screen primary, or the playing visual displays subject to Multi-screen and system privacy.",
       "inputSchema": {
         "type": "object",
         "properties": {
