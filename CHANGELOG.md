@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.13
 
 - Inspect and tap playlists and favorites in the foreground My Visuals library.
 

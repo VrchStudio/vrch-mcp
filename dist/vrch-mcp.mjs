@@ -1309,7 +1309,7 @@ function createAIClient(invitationURL, { WebSocketImpl = globalThis.WebSocket, e
 }
 
 // Generated from package.json by scripts/build.mjs.
-const VERSION = '0.1.12';
+const VERSION = '0.1.13';
 
 // These hints describe effects; they do not grant device permissions.
 const readOnly = new Set([
