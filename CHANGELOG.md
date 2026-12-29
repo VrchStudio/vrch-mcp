@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Pull requests run Linux checks without waiting for macOS runners. Run macOS compatibility checks on demand before release.
 - Find USB MIDI port selection and message examples in the My Apps SDK reference.
 - Follow the SDK guide to update an installed official App and verify its saved revision.
 

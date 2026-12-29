@@ -3,7 +3,14 @@
 1. Confirm CLI account `vrch-codex`. Update the independent version/changelog,
    regenerate bundles/tool schemas, and commit scoped reviewed source.
 2. Run `npm ci --ignore-scripts`, `npm run check` and `npm run test:package`.
-   CI covers Linux and macOS. Record actual host/device results separately.
+   Pull requests, pushes to `main` and tags run the Linux matrix once per event.
+   Before publishing, run **Actions → macOS compatibility → Run workflow** on
+   the release ref and verify the run's commit matches the release source.
+   Both platforms use Node 22.4.0, 22 and 24 and the same package checks.
+   If hosted Mac runners are unavailable, run the same commands on a clean
+   Mac checkout of that commit for all three Node versions. Record the commit,
+   Node versions and results alongside the release checks. Record actual
+   host/device results separately.
 3. From clean source run `npm run release:pack`. Ignored `release/` contains the
    versioned tarball, standalone/compatibility modules, source receipt and hashes.
 4. Push the source and exact `v<version>` tag, then publish these GitHub Release
