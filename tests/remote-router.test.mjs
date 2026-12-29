@@ -73,8 +73,14 @@ test('explicit remote references isolate identities and clients, keep attempt re
     assert.equal(sdkBody.size,Buffer.byteLength(sdkBody.text));
     assert.equal(sdkBody.sha256,createHash('sha256').update(sdkBody.text).digest('hex'));
     assert.equal(sdkBody.serviceRevision,'f'.repeat(40));
-    assert.equal(sdkBody.reviewedPagesRevision,'8998947b');assert(sdkBody.text.includes('reviewed against Pages '+sdkBody.reviewedPagesRevision));assert(sdkBody.text.includes('browser-local media'));assert(!sdkBody.text.includes('Preview input is simulated silence'));
+    assert.equal(sdkBody.reviewedPagesRevision,'2f76f783');assert(sdkBody.text.includes('reviewed against Pages '+sdkBody.reviewedPagesRevision));assert(sdkBody.text.includes('browser-local media'));assert(!sdkBody.text.includes('Preview input is simulated silence'));
     assert(sdkBody.text.includes("event {type:'click',x,y}"));assert(sdkBody.text.includes('Do not split an ordinary tap into separate apps_preview_input down/up calls'));
+    for (const example of ["VrchApp.midi.requestPort({direction:'input'})", "route:'usb-to-host'",
+        'midi_auto_connect', 'VrchApp.midi.openDefaultPort', 'receivedTimestampMs', 'output.send(',
+        'handle.onStateChange', 'handle.close()', 'four-key host controls']) {
+      assert(sdkBody.text.includes(example), example);
+    }
+    assert(tools.find(tool=>tool.name==='apps_sdk_reference').description.includes('USB MIDI'));
     assert(tools.find(tool=>tool.name==='apps_sdk_reference').description.includes('camera'));
     for (const text of [sdkBody.text, tools.find(tool=>tool.name==='apps_control').description]) {
       assert.match(text,/short K1 press delivers down and up/);
