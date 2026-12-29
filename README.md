@@ -96,6 +96,37 @@ Browser MCP clients use **Vrch Synth** at `https://mcp.vrch.ai/synth`, with OAut
 and normal device approval, instead of installing this local package. See the
 [hosted service and current acceptance](remote/README.md).
 
+## Upgrade an installed official App with the SDK
+
+Use an approved `createAIClient` connection while the assistant has control.
+Check `client.capabilities()?.appUpdates` before starting. The device uses its
+configured catalog and keeps the App's saved data.
+
+1. Await `client.appsRequest('updates_check')`. Search `items` for the installed
+   App with `phase === 'available'`. Follow each nonempty `cursor` with
+   `client.appsRequest('updates_status', {cursor})`.
+2. Once the user has confirmed the selected release, prepare that exact update
+   and retain the job ID.
+
+   ```js
+   const {jobId} = await client.appsRequest('update_prepare', {
+     appId: item.appId,
+     expectedPackageDigest: item.expectedPackageDigest,
+     revision: item.release.revision,
+     confirmed: true
+   });
+   ```
+
+3. Read `jobs[0].phase` from `await client.appsRequest('updates_status', {jobId})`.
+   While downloading, wait before polling again. Only commit a ready job with
+   `await client.appsRequest('update_commit', {jobId})`. To cancel a pending
+   download, use `await client.appsRequest('update_cancel', {jobId})`.
+4. Read `await client.appsRequest('list')`, following any cursor with
+   `client.appsRequest('list', {cursor})`. Compare the installed App's
+   `savedPackageDigest` and `savedRevision` with the selected release's
+   `packageDigest` and `revision`. Recheck the job and installed package after
+   an interruption. Taking back control invalidates the pending update.
+
 ## Collaborate and recover
 
 - Keep the MCP process running while awaiting approval. After approval read the
